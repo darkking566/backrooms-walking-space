@@ -1,7 +1,8 @@
 import * as T from 'three'
 import { CubeRenderTarget, PMREMGenerator, type WebGPURenderer } from 'three/webgpu'
 import { gpuReady, uploadCanvases } from './startup'
-import { spawn } from './layout'
+import { spawn } from './here'
+import { level, top } from './level'
 
 // Use the final reflection shader during the probe capture too. The empty
 // target contributes no light until the rooms have been filtered into it.
@@ -23,10 +24,10 @@ function reflectionTarget() {
 
 // Pre-filter the lit rooms themselves for view-dependent reflections.
 export async function illuminate(scene:T.Scene,renderer:WebGPURenderer,progress:(step:number)=>void){
-  scene.fog=new T.FogExp2(new T.Color(.3,.24,.115),.016)
+  scene.fog=new T.FogExp2(new T.Color(...(top?[.86,.9,.94]:level?[.12,.13,.135]:[.3,.24,.115]) as [number,number,number]),top?.0015:.016)
   const filter=new PMREMGenerator(renderer)
   const cube=new CubeRenderTarget(384,{type:T.HalfFloatType})
-  const capture=new T.CubeCamera(.05,60,cube)
+  const capture=new T.CubeCamera(.05,top?200:60,cube)
   capture.position.set(spawn.x,1.57,spawn.z)
   const radiance=reflectionTarget()
   renderer.initRenderTarget(radiance)

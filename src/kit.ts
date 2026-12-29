@@ -2,7 +2,10 @@ import type * as T from 'three'
 
 // What a landmark builds with. Coordinates are metres from the middle of its
 // area, with the entrance ('f') towards +z; src/layout.ts turns it into place.
-export type SoundKind='tick'|'phone'|'drip'|'fire'|'static'|'musicbox'|'spark'|'piano'
+export type SoundKind='tick'|'phone'|'drip'|'fire'|'static'|'musicbox'|'spark'|'piano'|'gurgle'
+// Where the map moves the walker (x, and z as y) and says how far that turned
+// them, in the dark or unseen; or where another page goes on.
+export type Passage={href:string}|{blink:boolean,move:(pos:{x:number,y:number})=>number}
 export type Side='f'|'b'|'l'|'r'
 export type View={x:number,z:number,yaw:number,pitch:number,half:number}
 export type Mover={x:number,y:number,z:number,turn:number,make:(g:T.Group)=>void,update:(g:T.Group,t:number,me:{x:number,z:number},view:View,dt:number)=>void}

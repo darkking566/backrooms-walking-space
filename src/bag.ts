@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { carton, items, say, type ItemId } from './items'
-import { blocked, boxTop, finds, lamps } from './layout'
+import { blocked, boxTop, finds, lamps } from './here'
 import { levels } from './flicker'
 import { lightMaterials } from './materials'
 import type { createStage } from './stage'

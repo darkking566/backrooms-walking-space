@@ -5,10 +5,13 @@ import {
   materialMetalness, materialRoughness, max, mix, normalView, normalWorld, normalWorldGeometry,
   pmremTexture, positionViewDirection, positionWorld, pow4, roughness, select, sin, smoothstep, texture, time, transformNormalToView, uv, vec2, vec3
 } from 'three/tsl'
+import { level } from './level'
 import { dimTSL, flickerTSL, irradianceTSL } from './probes'
 import { grains, scuffMap, surface } from './surface'
 import { avatarVisibility } from './avatarShadow'
-import { dryCarpet, glimmer, height, redSign, thickCarpet } from './layout'
+import { dryCarpet, glimmer, height, redSign, thickCarpet } from './here'
+import { sun, sunTSL } from './sun'
+import { wetTSL } from './mirror'
 
 // Skip PMREM irradiance because RoomLightingModel replaces it with the
 // baked probe field on every surface.
@@ -82,12 +85,13 @@ class RoomLightingModel extends PhysicalLightingModel {
     // Ceiling light reaches the floor from overhead: darken it under the avatar.
     const shade=avatarVisibility(positionWorld).oneMinus().mul(max(0,normalWorld.y)).mul(.62)
     builder.context.iblIrradiance.assign(irradianceTSL(this.field,positionWorld,normalWorld).mul(shade.oneMinus()).mul(dimTSL(positionWorld)))
+    if(sun)builder.context.iblIrradiance.addAssign(sunTSL(positionWorld,normalWorld).mul(shade.oneMinus()))
     builder.context.radiance.mulAssign(dimTSL(positionWorld))
     // Reflections were captured in the lit first room. Damp carpet shows them
     // clearly, so match them to the light that falls here, dulled by the pile.
     if(this.made==='floor')builder.context.radiance.mulAssign(clamp(builder.context.iblIrradiance.g.div(LIT),0,1).mul(.4))
     // Elsewhere they take on the colour of the light: red in the red room, gone in the dark.
-    else if(this.made==='paint'||this.made==='water'||this.made==='puddle')builder.context.radiance.mulAssign(clamp(builder.context.iblIrradiance.div(LIT),0,1))
+    else if(this.made==='paint'||this.made==='water'||this.made==='puddle'||this.made==='concrete'||this.made==='slick')builder.context.radiance.mulAssign(clamp(builder.context.iblIrradiance.div(LIT),0,1))
     super.indirectSpecular(builder)
   }
 }
@@ -122,7 +126,7 @@ class RoomNodeMaterial extends MeshStandardNodeMaterial {
       this.opacityNode=this.soak.damp.mul(.5).add(this.soak.water.mul(.3))
     }
     if(this.finish==='water'||this.finish==='puddle')this.normalNode=rippleTSL(positionWorld)
-    const glow:any=picture?picture:source.userData.paintEmissive?diffuseColor.rgb.mul(attribute('emissiveGain','float')):this.finish==='flicker'?materialEmissive.mul(flickerTSL(positionWorld)):this.finish==='glimmer'?materialEmissive.mul(glimmerTSL(positionWorld)):materialEmissive
+    const glow:any=picture?picture:source.userData.paintEmissive?diffuseColor.rgb.mul(attribute('emissiveGain','float')):this.finish==='flicker'?materialEmissive.mul(level?flickerTSL(positionWorld).pow(2):flickerTSL(positionWorld)):this.finish==='glimmer'?materialEmissive.mul(glimmerTSL(positionWorld)):this.finish==='sky'?materialEmissive.mul(attribute('color','vec3')):materialEmissive
     this.emissiveNode=glow.mul(dimTSL(positionWorld))
   }
   customProgramCacheKey(){return super.customProgramCacheKey()+'|'+this.finish+!!this.userData.paintEmissive+!!this.userData.atlasEmissive}
@@ -132,7 +136,8 @@ class RoomNodeMaterial extends MeshStandardNodeMaterial {
     const painted=this.finish==='paint'
     const rough=(painted?uv().x:materialRoughness).toVar()
     const metal=(painted?uv().y:materialMetalness).toVar()
-    if(!painted&&this.finish!=='flicker'&&this.finish!=='water'&&!this.soak){
+    if(this.finish==='sky')diffuseColor.rgb.assign(vec3(0))
+    else if(!painted&&this.finish!=='flicker'&&this.finish!=='water'&&!this.soak){
       // Blurred mips give soft stains, at unrelated scales to hide the repeat.
       const n=abs(normalWorldGeometry),p=positionWorld
       const st=select(n.y.greaterThan(.62),p.xz,select(n.x.greaterThan(.7),p.zy,p.xy)).toVar()
@@ -155,6 +160,12 @@ class RoomNodeMaterial extends MeshStandardNodeMaterial {
       diffuseColor.rgb.mulAssign(mix(float(1),marks,this.finish==='floor'?.4:.14))
       // The carpet's stains are soaked, the rest only damp.
       rough.assign(floor?mix(mix(float(.85),.36,wet),mix(float(.95),.8,wet),stain):clamp(rough.sub(stain.oneMinus().mul(.12)),.3,.98))
+    }
+    if(this.finish==='slick'){
+      // Water shows what is above it: src/optics.ts draws that in afterwards.
+      const wet:any=wetTSL(positionWorld)
+      diffuseColor.rgb.mulAssign(mix(float(1),.36,wet.y).mul(mix(float(1),.42,wet.x)))
+      rough.assign(mix(mix(rough,.4,wet.y),.9,wet.x))
     }
     if(this.soak)rough.assign(mix(float(.95),.05,this.soak.water))
     if(this.grain){

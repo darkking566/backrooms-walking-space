@@ -5,7 +5,7 @@ import { grand } from './grand'
 import { rooms } from './rooms'
 import { nooks } from './nooks'
 import { scraps } from './scraps'
-import type { Kit, Mover, Scene, Side, SoundKind } from './kit'
+import type { Kit, Mover, Passage, Scene, Side, SoundKind } from './kit'
 
 // One seeded floor of rooms. Walls lie on whole and half metres, midway
 // between light probes, so baked light doesn't leak through them.
@@ -619,3 +619,6 @@ for(const [x0,x1,y0,y1,z0,z1] of walls){
 // Corners of ordinary rooms where a dark figure may be seen from afar.
 export const haunts:{x:number,z:number}[]=[]
 for(let i=0;i<N;i++)for(let j=0;j<N;j++)if(owner[i][j]<0&&!busy(i,j))haunts.push({x:i*cell+2-half,z:j*cell+2-half})
+// Its shifts are rules of their own, in src/warp.ts.
+export const passage=(_x:number,_z:number):Passage|undefined=>undefined
+export const reset=()=>{}

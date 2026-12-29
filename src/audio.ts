@@ -1,6 +1,7 @@
 import { random } from './parts'
-import { carpetAt, isDark, lamps, nearManila, sounds } from './layout'
+import { carpetAt, isDark, lamps, nearManila, sounds } from './here'
 import { levels } from './flicker'
+import { level as floor, top } from './level'
 
 // Loud mains hum from the ceiling panels, surging at random, over a low ventilation rumble, with
 // occasional sounds of the building itself from somewhere far off.
@@ -120,10 +121,10 @@ export class Soundscape {
       this.impact(2400,.07,.16*v,.3,2)
       return
     }
-    // Floorboards: a short, hollow knock.
+    // Floorboards: a short, hollow knock. Concrete is duller, with some grit on it.
     if(wood){
-      this.impact(330,0,.8*v,.12,5)
-      this.impact(1700,0,.1*v,.05,3)
+      this.impact(floor?170:330,0,.8*v,.12,floor?2:5)
+      this.impact(floor?3200:1700,0,.1*v,.05,floor?1:3)
       return
     }
     this.impact(150-45*thick,0,1.1*v,.19+.08*thick,2)
@@ -167,7 +168,10 @@ export class Soundscape {
   buzz(group:number,level:number){
     if(this.ctx?.state!=='running' || this.muted)return
     const away=(f:{x:number,z:number})=>Math.hypot(f.x-this.at.x,f.z-this.at.z)
-    const {x,z}=lamps.filter(l=>l.group===group).reduce((a,b)=>away(b)<away(a)?b:a)
+    // A circuit may have no lamps on this level.
+    const near=lamps.filter(l=>l.group===group).sort((a,b)=>away(a)-away(b))[0]
+    if(!near)return
+    const {x,z}=near
     const d=away({x,z})
     if(d>16)return
     const bus=this.pan(x,z), v=1/(1+d*d*.05)
@@ -251,6 +255,9 @@ export class Soundscape {
       }else if(kind==='spark'){
         for(let k=0;k<4;k++)this.impact(6000,.05*k+.03*r(),.7*r(),.04,5,bus)
         pause=1.2+3*r()
+      }else if(kind==='gurgle'){
+        for(let k=0;k<5;k++)ring(95+70*r(),k*.16+.08*r(),.5,.16)
+        pause=9+16*r()
       }else if(kind==='phone'){
         for(let k=0;k<24;k++)ring(k%2?1180:1420,k*.05+(k>11?.5:0),.16,.09)
         pause=4.5
@@ -311,7 +318,8 @@ export class Soundscape {
     }
     let lit=Infinity
     for(const lamp of lamps)if(lamp.on && (lamp.group<0 || levels[lamp.group]>.5))lit=Math.min(lit,(lamp.x-x)**2+(lamp.z-z)**2)
-    this.hum.gain.setTargetAtTime(.006+.15*this.surge/(1+lit*.6),this.ctx.currentTime,.16)
+    // The hum belongs to Level 0. Here the tubes are high up and faint.
+    this.hum.gain.setTargetAtTime((.006+.15*this.surge/(1+lit*.6))*(top?0:floor?.15:1),this.ctx.currentTime,.16)
   }
   toggle(){
     this.muted=!this.muted

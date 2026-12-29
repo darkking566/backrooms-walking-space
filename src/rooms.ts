@@ -11,7 +11,7 @@ const white=()=>paint(0xe9e4d6,.5,0), steel=()=>paint(0x8a8a84,.35,.7), black=()
 const glow=(color=0xffc98a,power=6)=>paint(color,.5,0,power)
 
 // Bulbs on a wire that sags between two points.
-function bulbs(k:Kit,x0:number,z0:number,x1:number,z1:number,y:number,colors=[0xffc98a]){
+export function bulbs(k:{g:T.Object3D},x0:number,z0:number,x1:number,z1:number,y:number,colors=[0xffc98a]){
   const n=9, p=(i:number)=>[x0+(x1-x0)*i/n,y-.35*sin(PI*i/n),z0+(z1-z0)*i/n]
   for(let i=0;i<n;i++){
     const [a,b,c]=p(i), [d,e,f]=p(i+1)
@@ -19,7 +19,7 @@ function bulbs(k:Kit,x0:number,z0:number,x1:number,z1:number,y:number,colors=[0x
     if(i)ball(k.g,glow(colors[i%colors.length],14),a,b-.06,c,.07,.08,.07)
   }
 }
-function mannequin(g:T.Object3D,color=0xd9c7a8){
+export function mannequin(g:T.Object3D,color=0xd9c7a8){
   // Moulded in one piece, without a face.
   blob(g,paint(color,.42,0),'mannequin',()=>[
     [0,1.62,.005,0,1.68,-.005,.082,.09],[0,1.57,.035,0,1.6,.04,.05,.06],[0,1.4,-.012,0,1.56,0,.054,.046],
@@ -565,8 +565,8 @@ export function bear(g:T.Object3D,color=0x8a6236){
 }
 
 // Pointing at +z, cut off behind where the wall has it: at z=back(x).
-function sedan(g:T.Object3D,back:(x:number)=>number){
-  const body=paint(0x7a2a26,.25,.4), glass=paint(0x141b1f,.06,.2), chrome=paint(0xb8b6ac,.18,.9), rubber=paint(0x171614,.85,0), seam=paint(0x1c0c0a,.7,0)
+export function sedan(g:T.Object3D,back:(x:number)=>number,color=0x7a2a26){
+  const body=paint(color,.25,.4), glass=paint(0x141b1f,.06,.2), chrome=paint(0xb8b6ac,.18,.9), rubber=paint(0x171614,.85,0), seam=paint(0x1c0c0a,.7,0)
   const mix=(a:number,b:number,q:number)=>a+(b-a)*q, wheels=[1.02,-1.53]
   // A cross-section from the middle of the top (t=0) round a corner down to the edge (t=1).
   const section=(t:number,X:number,top:number,r:number,X1:number,low:number,z:number):[number,number,number]=>{

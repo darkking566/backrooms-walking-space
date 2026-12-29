@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { obstacles } from './parts'
-import { ceilingAt } from './layout'
+import { ceilingAt } from './here'
 
 const {clamp,damp,lerp,smoothstep}=T.MathUtils
 

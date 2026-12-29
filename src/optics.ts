@@ -1,13 +1,16 @@
 import * as T from 'three'
 import { NodeMaterial, QuadMesh, type WebGPURenderer } from 'three/webgpu'
 import {
-  Fn, If, Loop, abs, clamp, cos, cross, dot, float, floor, fract, inverseSqrt, ivec2,
+  Break, Fn, If, Loop, abs, clamp, cos, cross, dot, exp, float, floor, fract, inverseSqrt, ivec2,
   length, mat2, mat3, max, min, mix, normalize, pow, round, sRGBTransferOETF,
   screenCoordinate, select, sin, smoothstep, texture, textureLoad, uniform,
   uv, vec2, vec3, vec4, viewportSize
 } from 'three/tsl'
 import { hazeTSL } from './probes'
+import { sun, sunAt } from './sun'
+import { wetTSL } from './mirror'
 import { gpuReady } from './startup'
+import { level, top } from './level'
 import type { createAvatar } from './avatar'
 import { avatarShadowPass } from './avatarShadow'
 import { avatarFade } from './avatarFade'
@@ -37,6 +40,8 @@ export function optics(renderer:WebGPURenderer,camera:T.PerspectiveCamera,scene:
   const useRG11B10=renderer.hasFeature('rg11b10ufloat-renderable')
   const frame=makeTarget(useRG11B10,true,true)
   frame.depthTexture=new T.DepthTexture(1,1,T.FloatType)
+  // Level 1: the same picture with what stands on its floor mirrored in the water.
+  const mirrored=level&&!top?makeTarget(useRG11B10):undefined
   const taaHistory=[makeTarget(useRG11B10),makeTarget(useRG11B10)]
   // Resolve scene depth once into a 1x R32F linear view-depth buffer (-p.z)
   // so AO, SSR, TRAA, shafts and motion blur share one format and skip per-tap unprojection.
@@ -81,6 +86,9 @@ export function optics(renderer:WebGPURenderer,camera:T.PerspectiveCamera,scene:
   const timeU=uniform(0)
   const motionU=uniform(0)
   const exposureU=uniform(1.08)
+  // How thick the fog of Level 1 is just now: what it hides has no dark corners.
+  const veilU=uniform(0)
+  const upU=uniform(new T.Vector3())
   const previousView=uniform(previous)
   const deltaU=uniform(0)
 
@@ -169,7 +177,7 @@ export function optics(renderer:WebGPURenderer,camera:T.PerspectiveCamera,scene:
     const out=pixel.toVar()
     const pz=p.z.negate()
     If(luma.lessThan(1).and(pz.lessThanEqual(40)),()=>{
-      const ao=sampleBilateralAO(u,pz)
+      const veil=pz.mul(veilU), ao=level?mix(float(1),sampleBilateralAO(u,pz),exp(veil.mul(veil).negate())):sampleBilateralAO(u,pz)
       out.assign(pixel.mul(mix(ao,1,smoothstep(.35,1,luma))))
     })
     return out
@@ -185,6 +193,7 @@ export function optics(renderer:WebGPURenderer,camera:T.PerspectiveCamera,scene:
   }
 
   const lod0=float(0)
+  const sceneRaw=texture(frame.texture)
   // Linearise scene depth once into a 1x R32F texture (-viewZ).
   const resolveZ=quad(Fn(()=>{
     const z=texture(frame.depthTexture!,uv()).r
@@ -213,7 +222,64 @@ export function optics(renderer:WebGPURenderer,camera:T.PerspectiveCamera,scene:
       lit.addAssign(hazeTSL(probes,at))
       at.addAssign(stride)
     })
-    return vec4(lit.div(16).mul(d).mul(.0085),p.z.negate())
+    // Shafts of sunlight, where it comes in between the pillars. Their edges are hard: more steps.
+    if(sun&&!top){
+      const fine=stride.div(4), spot=eye.add(fine.mul(noise(fragCoord().add(fract(timeU.mul(7)).mul(91))))).toVar(), rays=float(0).toVar()
+      Loop(64,()=>{
+        rays.addAssign(sunAt(spot,1))
+        spot.addAssign(fine)
+      })
+      lit.addAssign(vec3(...sun.light).mul(rays.mul(.02)))
+    }
+    return vec4(lit.div(16).mul(d).mul(top?.0012:.0085),p.z.negate())
+  })())
+
+  // Water on the floor: follow the mirrored line of sight through the depths of
+  // the picture. Where it leads out of the picture, the light in the air there
+  // stands in for whatever it would meet.
+  const mirrorPass=mirrored&&quad(Fn(()=>{
+    const u=stNode(), p=point(u).toVar(), out=texture(frame.texture,uv()).level(lod0).rgb.toVar()
+    const world=cameraWorld.mul(vec4(p,1)).xyz.toVar()
+    If(abs(world.y).lessThan(.012).and(p.z.greaterThan(-60)),()=>{
+      const wet=wetTSL(world).toVar()
+      const share=max(wet.x,wet.y.mul(.2).max(wet.z)).toVar()
+      If(share.greaterThan(.02),()=>{
+        // Water ripples a little; a polished floor scatters more, evened out over a few frames.
+        const sway=wet.x.mul(.006).add(wet.x.oneMinus().mul(.05)).mul(vec2(noise(fragCoord().add(fract(timeU.mul(7)).mul(91))).sub(.5),noise(fragCoord().yx.add(fract(timeU.mul(5)).mul(57))).sub(.5)))
+        const n=normalize(upU.add(vec3(sway,0))), eye=normalize(p), cosine=max(0,dot(eye,n).negate())
+        const ray=eye.add(n.mul(cosine.mul(2))).toVar(), t=float(.06).toVar(), before=float(0).toVar(), hit=float(0).toVar(), spot=vec2(0).toVar()
+        const jump=float(1.1).add(noise(fragCoord().add(fract(timeU.mul(11)).mul(33))).mul(.06))
+        const seen=(at:any)=>{
+          const q=p.add(ray.mul(at))
+          return vec3(q.xy.div(q.z.negate()).div(projScale).mul(.5).add(.5),q.z.negate())
+        }
+        Loop(56,()=>{
+          const s=seen(t).toVar()
+          If(s.z.lessThan(.05).or(s.x.lessThan(0)).or(s.x.greaterThan(1)).or(s.y.lessThan(0)).or(s.y.greaterThan(1)),()=>{Break()})
+          const behind=s.z.sub(readLinearZ(s.xy))
+          If(behind.greaterThan(.02).and(behind.lessThan(t.sub(before).mul(1.6).add(.25))),()=>{
+            hit.assign(1)
+            Break()
+          })
+          before.assign(t)
+          t.assign(t.mul(jump).add(.03))
+        })
+        If(hit.greaterThan(.5),()=>{
+          Loop(5,()=>{
+            const middle=before.add(t).mul(.5), s=seen(middle).toVar()
+            If(s.z.greaterThan(readLinearZ(s.xy).add(.01)),()=>{t.assign(middle)}).Else(()=>{before.assign(middle)})
+          })
+          spot.assign(seen(t).xy)
+          const rim=min(min(spot.x,spot.x.oneMinus()),min(spot.y,spot.y.oneMinus()))
+          hit.assign(smoothstep(0,.06,rim))
+        })
+        const far=world.add(mat3(cameraWorld).mul(ray).mul(3)), air=hazeTSL(probes,vec3(far.x,min(far.y,2.6),far.z)).mul(.5)
+        const image=mix(air,min(sceneRaw.sample(rtUV(spot)).level(lod0).rgb,vec3(mix(float(1.6),12,wet.x))),hit)
+        const fresnel=float(.05).add(pow(cosine.oneMinus(),3.2).mul(.95))
+        out.assign(mix(out,image,share.mul(fresnel).mul(exp(p.z.mul(veilU).mul(p.z.mul(veilU)).negate()))))
+      })
+    })
+    return vec4(out,1)
   })())
 
   // Bloom downsample passes (separate first-stage threshold to avoid per-tap branch on levels 1..4)
@@ -465,13 +531,20 @@ export function optics(renderer:WebGPURenderer,camera:T.PerspectiveCamera,scene:
     renderer.setRenderTarget(linearZ)
     resolveZ.render(renderer)
     renderer.setRenderTarget(aoRT)
+    veilU.value=(scene.fog as T.FogExp2).density
     aoPass.render(renderer)
     renderer.setRenderTarget(rays)
     volume.render(renderer)
     let radiance=frame
+    if(mirrorPass){
+      upU.value.set(0,1,0).transformDirection(camera.matrixWorldInverse)
+      renderer.setRenderTarget(mirrored!)
+      mirrorPass.render(renderer)
+      radiance=mirrored!
+    }
     if(output===null){
       const histDst=taaHistory[1-taaIndex]
-      taaCurTex.value=frame.texture
+      taaCurTex.value=radiance.texture
       taaHistTex.value=taaHistory[taaIndex].texture
       taaResetU.value=resetTAA?1:0
       resetTAA=false
@@ -504,7 +577,7 @@ export function optics(renderer:WebGPURenderer,camera:T.PerspectiveCamera,scene:
       aoRes.value.set(aoW,aoH)
       aoMaxCoord.value.set(aoW-1,aoH-1)
       aoRT.setSize(aoW,aoH)
-      for(const rt of [frame,linearZ,...taaHistory])rt.setSize(width,height)
+      for(const rt of [frame,linearZ,...mirrored?[mirrored]:[],...taaHistory])rt.setSize(width,height)
       fade?.background.setSize(width,height)
       resetTAA=true
       const raysW=Math.ceil(width/4), raysH=Math.ceil(height/4)

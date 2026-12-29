@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { WebGPURenderer } from 'three/webgpu'
-import { buildModel } from './model'
+import { level, top } from './level'
 import { batchScene, setMaxAtlasSize } from './batch'
 import { isMobile } from './device'
 import { roomUI, StartupError } from './ui'
@@ -18,8 +18,9 @@ import { doorWalls } from './doorWalls'
 import { createStage } from './stage'
 import { satchel } from './bag'
 import { alive } from './alive'
-import { flickerer } from './flicker'
+import { blackouts, flickerer, levels, mists } from './flicker'
 import { culler } from './sight'
+import { castSun } from './sun'
 import { pacer } from './pace'
 import { yieldPage } from './startup'
 
@@ -29,7 +30,7 @@ const ui=roomUI()
 async function boot() {
   const canvas=document.querySelector('canvas')!
   const scene=new T.Scene()
-  const camera=new T.PerspectiveCamera(61,innerWidth/innerHeight,.045,110)
+  const camera=new T.PerspectiveCamera(61,innerWidth/innerHeight,.045,top?260:110)
   camera.coordinateSystem=T.WebGPUCoordinateSystem
   ;(camera as unknown as {_reversedDepth:boolean})._reversedDepth=true
   let renderer:WebGPURenderer
@@ -61,6 +62,7 @@ async function boot() {
   const [probes]=await Promise.all([loadProbes(),loadSurfaces(readTexture)])
   ui.progress(25)
   await yieldPage()
+  const {buildModel}=top?await import('./roofModel'):level?await import('./model1'):await import('./model')
   const model=await batchScene(buildModel())
   ui.progress(40)
   await compressionReady
@@ -72,6 +74,7 @@ async function boot() {
       : []
   )
   lightMaterials(model,probes)
+  castSun(renderer,model)
   const doors=doorWalls(model,probes,camera)
   // It shares this device, so it needs no second connection to the GPU.
   const [stage,moving]=await Promise.all([
@@ -94,7 +97,8 @@ async function boot() {
   document.getElementById('toggleStats')!.onclick=()=>ui.togglePerf()
   ui.syncPerf(showPerf)
   const walk=walker(canvas,camera,ui,doors,bag,moving,avatar)
-  const flick=flickerer(Math.random,matchMedia('(prefers-reduced-motion: reduce)').matches,walk.buzz)
+  // Up in the open there are no lamps to fail.
+  const flick=top?()=>{}:(level?blackouts:flickerer)(Math.random,matchMedia('(prefers-reduced-motion: reduce)').matches,walk.buzz)
   function relayout() {
     pace.reset()
     layout()
@@ -122,7 +126,7 @@ async function boot() {
   bag.loaded()
   moving.loaded()
   model.traverse(o=>{o.frustumCulled=true})
-  const still=[model,doors.group,bag.group], cull=culler(camera,still)
+  const still=[model,doors.group,bag.group], cull=top?()=>{}:culler(camera,still)
   // These never move, so their matrices need no working out for each frame.
   for(const o of still)o.updateMatrixWorld=()=>{}
   ui.progress(95)
@@ -136,6 +140,7 @@ async function boot() {
   window.addEventListener('resize',relayout)
   window.visualViewport?.addEventListener('resize',relayout)
   let prev=performance.now(),elapsed=0
+  const fog=scene.fog as T.FogExp2, clear=fog.density, lit=fog.color.clone(), mist=level&&!top?mists(Math.random):undefined
   function frame(now:number) {
     const passed=now-prev, dt=Math.max(0,Math.min(passed*.001,.072))
     prev=now
@@ -145,8 +150,14 @@ async function boot() {
       particles(elapsed)
       flick(dt,walk.heldOut())
       syncFlicker()
+      // With every lamp out there is nothing for the haze to catch.
+      if(mist){
+        const thick=mist(dt)
+        fog.density=clear+.085*thick
+        fog.color.copy(lit).multiplyScalar(levels[0]*(1+.9*thick))
+      }
       const speed=walk.update(dt,elapsed)
-      if(avatar)avatar.light=T.MathUtils.damp(avatar.light,brightness(probes,avatar.root.position.x,avatar.root.position.z)*dimming(avatar.root.position.y),6,dt)
+      if(avatar)avatar.light=T.MathUtils.damp(avatar.light,brightness(probes,avatar.root.position.x,avatar.root.position.z,avatar.root.position.y)*dimming(avatar.root.position.y),6,dt)
       perf.begin(now)
       cull()
       film.draw(elapsed,speed)

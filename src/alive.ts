@@ -2,7 +2,7 @@ import * as T from 'three'
 import { batchScene } from './batch'
 import { box, ball, paint, rod } from './parts'
 import { lightMaterials } from './materials'
-import { blocked, haunts, movers } from './layout'
+import { blocked, haunts, movers } from './here'
 import { inView } from './view'
 import type { View } from './kit'
 
@@ -77,6 +77,8 @@ export async function alive(field:T.Data3DTexture,camera:T.PerspectiveCamera){
         }
       }else if((wait-=dt)<0){
         wait=2
+        // On the open top of Level 1 there are none.
+        if(!haunts.length)return
         const h=haunts[Math.floor(Math.random()*haunts.length)], d=Math.hypot(h.x-x,h.z-z)
         if(d<12||d>30||inView(h,view))return
         // Only where there is a clear line to it once you turn round.

@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { half, height, pitDepth, sceneAt, walls } from './layout'
+import { half, height, pitDepth, sceneAt, walls } from './here'
 
 // Which rooms can be seen from the lens. Sight spreads from its room through
 // the gaps in the walls between rooms. Only walls from floor to ceiling block it,
@@ -60,7 +60,7 @@ export function sight(){
       }
       const q=(nextZ*N+i)*2, q0=down[q], q1=down[q+1]
       if(q0<q1&&j+sz>=0&&j+sz<N){
-        const v=max(0,(nextZ*cell-half-z)*sz), a=(q0-x)*sx, b=(q1-x)*sx
+        const v=max(1e-9,(nextZ*cell-half-z)*sz), a=(q0-x)*sx, b=(q1-x)*sx
         if(max(a,b)>=0)pass(i*N+j+sz,id,atan2(v,max(a,b)),atan2(v,max(0,min(a,b))))
       }
     }

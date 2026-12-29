@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { ball, box, label, paint, random, rod, slab } from './parts'
-import type { finds } from './layout'
+import { limb } from './shapes'
+import type { finds } from './here'
 
 // Things that others left behind. Each is modelled life-size, resting on y=0:
 // flat ones with their front up, standing ones with their front towards +z.
@@ -539,6 +540,46 @@ function tin(){
   return g
 }
 
+// Red once, worn down to steel where it was held and where it bit.
+function crowbar(){
+  const g=new T.Group(), red=paint(0x8f2c20,.5,.3), bare=paint(0x8d8c86,.35,.9), y=.012
+  limb(g,red,[[-.22,y,0],[-.05,y,0],[.12,y,0],[.2,y,0]],[.0105,.0105],10,8)
+  limb(g,bare,[[-.08,y,0],[.02,y,0]],[.0108,.0108],10,2)
+  limb(g,bare,[[.2,y,0],[.255,y,-.006],[.285,y,-.035],[.28,y,-.068],[.262,y,-.086]],[.0105,.0105,.011,.0095,.005],10,16)
+  limb(g,bare,[[-.22,y,0],[-.27,y,.006],[-.305,y,.022]],[.0105,.0115,.004],10,8)
+  for(const s of [-1,1])box(g,bare,.262+s*.006,y,-.088,.006,.012,.024,0,.5+s*.12)
+  return g
+}
+// A tin robot 11 cm tall.
+function robot(){
+  const g=new T.Group(), body=paint(0x5f8a8c,.35,.6), trim=paint(0xb8492f,.4,.4), metal=steel()
+  for(const s of [-1,1]){
+    slab(g,trim,s*.014,.006,.003,.022,.012,.034,.003)
+    rod(g,metal,s*.014,.01,0,s*.014,.034,0,.006,14)
+    rod(g,metal,s*.029,.066,0,s*.036,.066,0,.006,14)
+    slab(g,body,s*.0395,.052,.004,.01,.034,.013,.003)
+    ball(g,trim,s*.0395,.032,.006,.0065,.0065,.0065)
+    ball(g,paint(0xffd070,.3,0,2),s*.009,.094,.0175,.0045,.0045,.003)
+    rod(g,metal,s*.021,.092,0,s*.025,.092,0,.005,14)
+  }
+  slab(g,body,0,.054,0,.056,.042,.036,.004)
+  slab(g,body,0,.091,0,.042,.028,.034,.004)
+  box(g,metal,0,.083,.0174,.02,.004,.001)
+  rod(g,metal,0,.105,0,0,.116,0,.0015,8)
+  ball(g,trim,0,.118,0,.004,.004,.004)
+  mesh(g,new T.PlaneGeometry(.036,.022).translate(0,.055,.0184),sheet(360,220,'#d9d1b4',c=>{
+    c.fillStyle='#b8492f'
+    c.fillRect(0,0,360,44)
+    write(c,'L-1',180,132,96,'#2f3a3a',plain)
+  },.4))
+  const key=new T.Group()
+  key.position.set(0,.056,-.02)
+  rod(key,metal,0,0,.004,0,0,-.012,.002,10)
+  for(const s of [-1,1])mesh(key,new T.TorusGeometry(.0065,.0018,8,20).translate(s*.0065,0,-.014),metal)
+  g.add(key)
+  return g
+}
+
 export const items:Record<ItemId,Item>={
   photo:{flat:true,build:photo,name:{zh:'拍立得照片',en:'Instant photo'},text:{
     zh:'黃色的房間，熄了一盞燈，盡頭的門裡什麼都沒有。看起來就在附近，但我走過的每一間都長這樣。邊角磨得很軟，有人帶著它走了很久。',
@@ -567,6 +608,12 @@ export const items:Record<ItemId,Item>={
   water:{flat:false,build:water,name:{zh:'杏仁水',en:'Almond water'},text:{
     zh:'封口完整，搖起來是滿的。聞得到一點淡淡的甜味。標籤背面的日期和產地都是一條橫線。桌上的紙條說可以拿走，那就帶著吧。',
     en:'The seal is whole and it sounds full. There is a faint sweetness to it. On the back of the label, the dates and the place it was made are all just a dash. The note on the table says to take it, so I will.'}},
+  crowbar:{flat:true,build:crowbar,name:{zh:'撬棍',en:'Crowbar'},text:{
+    zh:'紅漆只剩兩頭，中間被手磨出了鋼的顏色。彎頭上卡著一點木屑，是新的。用它的人剛才還在這裡開箱子。',
+    en:'Most of the red paint is gone, and the middle is polished to bare steel by hands. There are splinters caught in the claw, and they are fresh. Whoever used it was opening crates here not long ago.'}},
+  robot:{flat:false,build:robot,name:{zh:'鐵皮機器人',en:'Tin robot'},text:{
+    zh:'箱子裡只有它一個，沒有包裝，也沒有說明書。胸口印著「L-1」。背後有一支發條鑰匙，轉起來沒有聲音，也轉不到底。',
+    en:'It was the only thing in its crate, with no wrapping and no leaflet. “L-1” is printed on its chest. The key in its back turns without a sound, and never reaches the end.'}},
   tin:{flat:false,build:tin,name:{zh:'燉豆罐頭',en:'Tin of beans'},text:{
     zh:'沒有生鏽，也沒有凹痕，像是剛從架上拿下來的。罐底的批號全是零。有人特地留下這一罐給下一個走進來的人。',
     en:'No rust and no dents, as if it had just come off a shelf. The lot number underneath is all zeros. Someone left this one on purpose for whoever came in next.'}}

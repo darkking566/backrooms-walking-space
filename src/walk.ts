@@ -4,7 +4,8 @@ import { Soundscape } from './audio'
 import { warp } from './warp'
 import type { doorWalls } from './doorWalls'
 import type { satchel } from './bag'
-import { carpetAt, exit, groundAt, half, hazardAt, inGlimmer, inWater, manilaTable, pitAt, pitDepth, sceneAt, spawn as start, steep } from './layout'
+import { carpetAt, exit, groundAt, half, hazardAt, inGlimmer, inWater, manilaTable, pitAt, pitDepth, sceneAt, spawn as start, steep } from './here'
+import { level as floor, top } from './level'
 import type { alive } from './alive'
 import type { Ending, roomUI } from './ui'
 import type { createAvatar } from './avatar'
@@ -51,9 +52,9 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
   let lookPointerId:number|null=null, lookX=0, lookY=0
   let stickPointerId:number|null=null, stickX=0, stickY=0
   let running=false
-  let done=false,time=0,walked=0
+  let done=false,leaving=false,time=0,walked=0
   // The pit being fallen into. With reduced motion the screen just goes dark.
-  let pit:ReturnType<typeof pitAt>,falling=0,level=0
+  let pit:ReturnType<typeof pitAt>,falling=0,level=groundAt(start.x,start.z)
   const found=new Set<string>()
   const still=matchMedia('(prefers-reduced-motion: reduce)').matches
   const stick=document.getElementById('stick')
@@ -154,7 +155,8 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
     }
     done=false
     pit=undefined
-    time=walked=falling=level=0
+    time=walked=falling=0
+    level=groundAt(start.x,start.z)
     found.clear()
     ui.place()
     moving.reset()
@@ -371,9 +373,9 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
       ui.place(place,found.size)
       const danger=hazardAt(pos.x,pos.y)
       if(danger)finish(danger.how)
-      else if(left<.9)finish('out')
+      else if(left<.9)finish(top?'level4':floor?'next':'out')
       else if(inGlimmer(pos.x,pos.y))finish('level1')
-      else if(pit&&(still||drop===pitDepth-1))finish('fell')
+      else if(pit&&(still||drop===pitDepth-1))finish(top?'void':floor?'puddle':'fell')
     }
     if(fixedFacing && traveled>.00001)steps.direction=Math.atan2(pos.x-last.x,pos.y-last.y)-(facing+Math.PI)
     else if(!fixedFacing && moveScale)steps.direction=0
@@ -381,7 +383,14 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
       audio.step(Math.max(speed,Math.abs(steps.turn)),carpet,inWater(pos.x,pos.y))
     }
     const held=space.circuit, turned=space.update(pos,dt)
-    if(turned!==undefined)avatar?.restart()
+    if(turned!==undefined){
+      avatar?.restart()
+      level=groundAt(pos.x,pos.y)
+    }
+    if(space.href&&!leaving){
+      leaving=true
+      location.search=space.href
+    }
     if(turned){
       aim+=turned
       yaw+=turned

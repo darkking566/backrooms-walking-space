@@ -163,14 +163,14 @@ export function tv(g:T.Object3D,w:number,screen:T.Material){
 }
 // One leaf a metre long towards +z, folded along its rib and arching over.
 let leaf:T.BufferGeometry
+export const frond=()=>leaf??=sheet(new T.Group(),paint(0x3f5a2a),(u,v)=>{
+  const s=v*2-1, w=.21*Math.sin(Math.PI*Math.pow(u,.75))*(1-.25*u)+.004
+  return [s*w,.1*Math.abs(s)*w/.2+.26*Math.sin(u*2.1)-.3*u*u+.012*Math.sin(u*24)*s*s,u]
+},8,4,.012).geometry
 export function plant(g:T.Object3D,h:number,rand:()=>number){
   const clay=paint(0x8c4f34,.85,0), greens=[paint(0x3f5a2a,.42,0),paint(0x4f6b30,.42,0),paint(0x7d9a48,.45,0)], stalk=paint(0x5a5a32,.8,0)
   // Always the same count, as what stands next to the plant is laid out with the numbers after these.
   const r=Array.from({length:22},rand)
-  leaf??=sheet(g,clay,(u,v)=>{
-    const s=v*2-1, w=.21*Math.sin(Math.PI*Math.pow(u,.75))*(1-.25*u)+.004
-    return [s*w,.1*Math.abs(s)*w/.2+.26*Math.sin(u*2.1)-.3*u*u+.012*Math.sin(u*24)*s*s,u]
-  },8,4,.012).removeFromParent().geometry
   const pot=[[0,0],[.115,0],[.15,.235],[.17,.237],[.174,.285],[.15,.285],[.146,.25],[0,.25]].map(([x,y])=>new T.Vector2(x,y))
   g.add(new T.Mesh(new T.LatheGeometry(pot,24),clay))
   rod(g,clay,0,0,0,0,.022,0,.18,24)
@@ -182,7 +182,7 @@ export function plant(g:T.Object3D,h:number,rand:()=>number){
     const n=7
     for(let j=0;j<n;j++){
       const q=(j+1)/n, p=cane.getPoint(.22+.78*q), turn=a+j*2.4+r[(i*n+j)%22]*.7, size=(.21+.08*r[(i*5+j*3)%22])*(1.12-.45*q)*Math.min(1.25,.75+h*.3)
-      const m=new T.Mesh(leaf,greens[j===n-1?2:(i+j)%2])
+      const m=new T.Mesh(frond(),greens[j===n-1?2:(i+j)%2])
       // Old leaves hang, the newest stand up.
       m.position.copy(p)
       m.scale.setScalar(size)

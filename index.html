@@ -10,13 +10,19 @@
       const setLanguage = () => {
         document.documentElement.lang = /^zh\b/i.test(navigator.language) ? 'zh-Hant' : 'en'
       }
+      // The same test as in src/level.ts. Each level has its own baked light, fetched
+      // while the scripts still run: src/probes.ts reads it later.
+      const query = new URLSearchParams(location.search), level = query.get('level') === '1' ? 1 : 0
+      document.documentElement.dataset.level = level
+      document.head.append(Object.assign(document.createElement('link'), {
+        rel: 'preload', as: 'fetch', crossOrigin: 'anonymous', href: !level ? 'roomlight.bin' : query.has('top') ? 'roomlight1top.bin' : 'roomlight1.bin'
+      }))
       setLanguage()
       window.addEventListener('languagechange', setLanguage)
     }
   </script>
   <link rel="icon" href="data:,">
-  <!-- Fetched while the scripts still run: src/probes.ts and src/surface.ts read them later. -->
-  <link rel="preload" as="fetch" crossorigin href="/roomlight.bin">
+  <!-- Fetched while the scripts still run: src/surface.ts reads them later. -->
   <link rel="preload" as="fetch" crossorigin href="/textures/asphalt_02.ktx2">
   <link rel="preload" as="fetch" crossorigin href="/textures/asphalt_02-normal.ktx2">
   <style>
@@ -30,6 +36,7 @@
     .badge{justify-self:end;border:3px solid #f68334;border-radius:6px;display:flex;flex-direction:column;width:40px;height:40px;font:800 13px/16px Arial;padding:1px}
     .badge b{font-size:18px}
     .sign strong{font-size:34px;letter-spacing:.17em}
+    [data-level="1"] .lv0,[data-level="0"] .lv1{display:none}
     html:lang(zh-Hant) [lang=en],html:lang(en) [lang=zh-Hant]{display:none}
     .sign strong:lang(en){letter-spacing:.035em}
     .sign small{font:600 12px Arial;letter-spacing:.12em;text-align:left;color:#d0d1cf}
@@ -107,8 +114,9 @@
     .ended #end{opacity:1;visibility:visible;transition-delay:0s}
     .mobile #again kbd{display:none}
     @media(orientation:portrait){.mobile #perf{top:calc(72px + env(safe-area-inset-top))}}
-    :is([data-end=fell],[data-end=next],[data-end=shock]) #end{background:#000000fe;color:#cfc8a8;transition-duration:.5s,0s}
-    body:not([data-end=out]) .if-out,body:not([data-end=fell]) .if-fell,body:not([data-end=level1]) .if-level1,body:not([data-end=red]) .if-red,body:not([data-end=shock]) .if-shock{display:none}
+    :is([data-end=fell],[data-end=next],[data-end=shock],[data-end=puddle],[data-end=void]) #end{background:#000000fe;color:#cfc8a8;transition-duration:.5s,0s}
+    body:not([data-end=out]) .if-out,body:not([data-end=fell]) .if-fell,body:not([data-end=level1]) .if-level1,body:not([data-end=red]) .if-red,body:not([data-end=shock]) .if-shock,body:not([data-end=next]) .if-next,body:not([data-end=puddle]) .if-puddle,body:not([data-end=void]) .if-void,body:not([data-end=level4]) .if-level4,body:not([data-end=out],[data-end=level1]) #onward{display:none}
+    :is([data-end=level4]) #end{background:#1d0f2efe;color:#d9cbe6;transition-duration:1.5s,0s}
     :is([data-end=red]) #end{background:#3a0504fe;color:#f3d0b8;transition-duration:2.5s,0s}
     #sight{position:fixed;top:max(76px,calc(60px + env(safe-area-inset-top)));left:50%;transform:translateX(-50%);max-width:calc(100% - 32px);text-align:center;color:#fff3cf;text-shadow:0 1px 3px #000c,0 0 14px #0009;pointer-events:none;opacity:0;visibility:hidden}
     #sight.on{visibility:visible;animation:sight 6s ease-out}
@@ -120,8 +128,11 @@
     #end p{margin:0;font-size:15px;font-variant-numeric:tabular-nums}
     #again{padding:9px 18px;background:#1d6b41;color:white;border-radius:5px;font-size:14px;font-weight:600}
     #again:hover{background:#175636}
+    #end a{padding:9px 18px;border:1px solid;border-radius:5px;color:inherit;font-size:14px;font-weight:600;text-decoration:none}
+    #end a:hover{background:#8883}
+    #end a:focus-visible{outline:2px solid;outline-offset:2px}
     #again:focus-visible{outline-color:#25281f}
-    :is([data-end=fell],[data-end=next],[data-end=shock]) #again:focus-visible{outline-color:#fff}
+    :is([data-end=fell],[data-end=next],[data-end=shock],[data-end=puddle],[data-end=void],[data-end=level4]) #again:focus-visible{outline-color:#fff}
     #touchUI{position:fixed;inset:0;pointer-events:none;opacity:0;visibility:hidden;transition:opacity .3s,visibility 0s .3s}
     .ready.mobile #touchUI{opacity:1;visibility:visible}
     .mobile #guide{display:none}
@@ -210,7 +221,7 @@
   <canvas id="stage" aria-hidden="true"></canvas>
   <div id="loading">
     <div class="sign">
-      <span class="badge">LV<b>0</b></span><strong lang="zh-Hant">貝克潤</strong><strong lang="en">Level 0</strong><small>--:--</small>
+      <span class="badge">LV<b class="lv0">0</b><b class="lv1">1</b></span><strong lang="zh-Hant">貝克潤</strong><strong lang="en">Level <span class="lv0">0</span><span class="lv1">1</span></strong><small>--:--</small>
       <div class="line" role="progressbar" aria-labelledby="status" aria-valuenow="0"></div>
       <div id="status" role="status"><span lang="zh-Hant">正在載入…</span><span lang="en">LOADING…</span></div>
       <div id="rotateHint">
@@ -324,10 +335,12 @@
     </div>
   </dialog>
   <div id="end" role="dialog" aria-modal="true" aria-labelledby="endTitle" aria-describedby="endNote endStats">
-    <h1 id="endTitle"><span class="if-out"><span lang="zh-Hant">你離開了 Level 0</span><span lang="en">You left Level 0</span></span><span class="if-fell"><span lang="zh-Hant">你掉進了深坑</span><span lang="en">You fell into a pit</span></span><span class="if-level1"><span lang="zh-Hant">你到了 Level 1</span><span lang="en">You reached Level 1</span></span><span class="if-red"><span lang="zh-Hant">紅室留下了你</span><span lang="en">The Red Room kept you</span></span><span class="if-shock"><span lang="zh-Hant">你踩進了帶電的水</span><span lang="en">You stepped into live water</span></span></h1>
-    <p id="endNote"><span class="if-out"><span lang="zh-Hant">門後不是現實，只是下一層。</span><span lang="en">Beyond the door is not reality, only the next level.</span></span><span class="if-fell"><span lang="zh-Hant">從來沒有人掉下去之後還回得來。</span><span lang="en">No one who fell has ever come back.</span></span><span class="if-level1"><span lang="zh-Hant">發亮的牆在你身後消失，嗡鳴停了，前面是混凝土走廊。</span><span lang="en">The glimmering wall is gone behind you. The hum has stopped, and concrete corridors lie ahead.</span></span><span class="if-red"><span lang="zh-Hant">你轉過身，門已經是牆。每一面牆都是紅的。</span><span lang="en">You turn round, and the door is a wall. Every wall is red.</span></span><span class="if-shock"><span lang="zh-Hant">嗡鳴聲第一次停了下來。</span><span lang="en">For the first time, the hum stopped.</span></span></p>
+    <h1 id="endTitle"><span class="if-out"><span lang="zh-Hant">你離開了 Level 0</span><span lang="en">You left Level 0</span></span><span class="if-fell"><span lang="zh-Hant">你掉進了深坑</span><span lang="en">You fell into a pit</span></span><span class="if-level1"><span lang="zh-Hant">你到了 Level 1</span><span lang="en">You reached Level 1</span></span><span class="if-red"><span lang="zh-Hant">紅室留下了你</span><span lang="en">The Red Room kept you</span></span><span class="if-shock"><span lang="zh-Hant">你踩進了帶電的水</span><span lang="en">You stepped into live water</span></span><span class="if-next"><span lang="zh-Hant">你離開了 Level 1</span><span lang="en">You left Level 1</span></span><span class="if-puddle"><span lang="zh-Hant">那不是水窪</span><span lang="en">That was no puddle</span></span><span class="if-void"><span lang="zh-Hant">你掉出了頂層</span><span lang="en">You fell off the top</span></span><span class="if-level4"><span lang="zh-Hant">你打開了紫色的門</span><span lang="en">You opened the purple door</span></span></h1>
+    <p id="endNote"><span class="if-out"><span lang="zh-Hant">門後不是現實，只是下一層。</span><span lang="en">Beyond the door is not reality, only the next level.</span></span><span class="if-fell"><span lang="zh-Hant">從來沒有人掉下去之後還回得來。</span><span lang="en">No one who fell has ever come back.</span></span><span class="if-level1"><span lang="zh-Hant">發亮的牆在你身後消失，嗡鳴停了，前面是混凝土走廊。</span><span lang="en">The glimmering wall is gone behind you. The hum has stopped, and concrete corridors lie ahead.</span></span><span class="if-red"><span lang="zh-Hant">你轉過身，門已經是牆。每一面牆都是紅的。</span><span lang="en">You turn round, and the door is a wall. Every wall is red.</span></span><span class="if-shock"><span lang="zh-Hant">嗡鳴聲第一次停了下來。</span><span lang="en">For the first time, the hum stopped.</span></span><span class="if-next"><span lang="zh-Hant">你記不得是從哪一步開始，兩邊只剩下管線。前面是 Level 2，又熱又暗。</span><span lang="en">You cannot say at which step it happened, but there is nothing left except pipes. Level 2 lies ahead, hot and dark.</span></span><span class="if-puddle"><span lang="zh-Hant">水面在你頭上合起來，一圈又一圈的牙齒往內收。</span><span lang="en">The surface closes above you, and ring after ring of teeth draws in.</span></span><span class="if-void"><span lang="zh-Hant">一層又一層從旁邊經過，直到再也沒有光。</span><span lang="en">Storey after storey goes past, until there is no light left.</span></span><span class="if-level4"><span lang="zh-Hant">門後是一間空的辦公室。那裡是 Level 4。</span><span lang="en">Behind it lies an empty office. That is Level 4.</span></span></p>
     <p id="endStats"><span lang="zh-Hant">時間</span><span lang="en">Time</span> <b id="endTime"></b> ・ <span lang="zh-Hant">走了</span><span lang="en">Walked</span> <b id="endWalked"></b> <span lang="zh-Hant">公尺</span><span lang="en">m</span></p>
     <button id="again" type="button" aria-keyshortcuts="R"><kbd>R</kbd><span lang="zh-Hant">再走一次</span><span lang="en">Walk again</span></button>
+    <a id="onward" class="lv0" href="?level=1"><span lang="zh-Hant">繼續走進 Level 1</span><span lang="en">Go on to Level 1</span></a>
+    <a class="lv1" href="?"><span lang="zh-Hant">回到 Level 0</span><span lang="en">Back to Level 0</span></a>
   </div>
   <script type="module" src="/src/main.ts"></script>
 </body>

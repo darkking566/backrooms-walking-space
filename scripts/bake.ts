@@ -1,11 +1,12 @@
 import * as T from 'three'
 import { BVHShaderGLSL as glsl, MeshBVH, MeshBVHUniformStruct, FloatVertexAttributeTexture, SAH } from 'three-mesh-bvh'
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
-import { buildModel } from '../src/model'
 import { batchScene } from '../src/batch'
-import { cells, origin, pitch, rowHeight } from '../src/probes'
+import { cells, origin, pitch, rowHeight, rows as lowRows } from '../src/probes'
+import { sun, sunDir } from '../src/sun'
 import { loadSurfaces } from '../src/surface'
-import { blocked, inManila, sceneAt } from '../src/layout'
+import { blocked, groundAt, height, inManila, sceneAt } from '../src/here'
+import { level, top } from '../src/level'
 
 // Offline diffuse transport from the ceiling panels through the rooms.
 function geometryOf(group:T.Group) {
@@ -37,7 +38,8 @@ function geometryOf(group:T.Group) {
     const n=ix?.count??pos.count
     for(let k=0;k<n;k+=3) {
       const j=ix?.getX(k)??k
-      const em=sign*glow*(g.attributes.emissiveGain?.getX(j)??1)
+      // The sky is told apart by a gain no lamp has: the sun shines through it.
+      const em=sign*glow*(g.attributes.emissiveGain?.getX(j)??1)+(mat.userData.finish==='sky'?1000:0)
       a.fromBufferAttribute(pos,j)
       b.fromBufferAttribute(pos,ix?.getX(k+1)??k+1)
       c.fromBufferAttribute(pos,ix?.getX(k+2)??k+2)
@@ -76,7 +78,9 @@ const pathTrace=/*glsl*/`
   uniform BVH sceneBVH;
   uniform sampler2D swatches;
   uniform vec3 origin, cells;
-  uniform float pitch, firstRow, rowY[9];
+  uniform vec3 sunDir, sunLight;
+  uniform vec4 sunArea;
+  uniform float pitch, firstRow, rowY[${cells.y}];
   uniform sampler2D directions;
   float seed;
   float rng() {
@@ -97,10 +101,18 @@ const pathTrace=/*glsl*/`
       if(bounce==0 && side<0. && dist<.31) return vec4(-1);
       pos+=dir*dist+n*.001;
       vec4 finish=texelFetch1D(swatches,ids.x);
+      if(finish.a>900.)finish.a-=1000.;
       sum+=weight*finish.rgb*max(0.,finish.a);
       failing+=weight.g*finish.g*max(0.,-finish.a);
       weight*=min(finish.rgb,vec3(.84));
       vec3 surf=n;
+      if(sunLight.g>0. && dot(n,sunDir)>0. && pos.x>sunArea.x && pos.x<sunArea.y && pos.z>sunArea.z && pos.z<sunArea.w) {
+        uvec4 id2=uvec4(0);
+        vec3 n2=vec3(0),uv2=vec3(0);
+        float side2=0.,dist2=0.;
+        bool shut=bvhIntersectFirstHit(sceneBVH,pos,sunDir,id2,n2,uv2,side2,dist2);
+        if(!shut||texelFetch1D(swatches,id2.x).a>900.)sum+=weight*sunLight*dot(n,sunDir)*.31831;
+      }
       if(bounce==5) break;
       float y=rng()*2.-1., phi=rng()*6.2831853;
       vec2 xz=vec2(cos(phi),sin(phi))*sqrt(1.-y*y);
@@ -151,6 +163,16 @@ function integrate(batch:Float32Array, first:number, dir:Float32Array, dst:Uint1
 // Small lamps are found by few rays, so the light comes out blotchy in the
 // Manila Room and in the landmarks. Average it over neighbours in the same room.
 function smooth(data:Uint16Array){
+  // Under a ramp it is dark. Its surface must not be blended with that.
+  if(level)for(let k=0;k<cells.z;k++)for(let i=0;i<cells.x;i++){
+    const ground=groundAt(origin.x+i*pitch,origin.z+k*pitch)
+    let y=0
+    while(rowHeight(y)<ground+.1)y++
+    for(let lobe=0;lobe<6;lobe++)for(let c=0;c<4;c++)for(let q=0;q<y;q++){
+      const at=(row:number)=>((k*cells.y+row)*cells.x*6+lobe*cells.x+i)*4+c
+      data[at(q)]=data[at(y)]
+    }
+  }
   const from=Float32Array.from(data,v=>T.DataUtils.fromHalfFloat(v))
   const rooms=Array.from({length:cells.x*cells.z},(_,n)=>{
     const x=origin.x+n%cells.x*pitch, z=origin.z+Math.floor(n/cells.x)*pitch, p=sceneAt(x,z)
@@ -180,6 +202,7 @@ async function bake() {
     throw new Error([gl.getProgramInfoLog(program),gl.getShaderInfoLog(vs),gl.getShaderInfoLog(fs)].join(' '))
   }
   await loadSurfaces(async()=>new T.Texture())
+  const {buildModel}=top?await import('../src/roofModel'):level?await import('../src/model1'):await import('../src/model')
   const {bvh,paint}=geometryOf(await batchScene(buildModel()))
   const dir=new Float32Array(rays*4)
   for(let i=0;i<rays;i++){
@@ -194,7 +217,7 @@ async function bake() {
   const shader=new T.ShaderMaterial({
     uniforms:{
       sceneBVH:{value:bvh},swatches:{value:paint},origin:{value:origin},cells:{value:cells},pitch:{value:pitch},
-      directions:{value:directions},firstRow,rowY:{value:Array.from({length:cells.y},(_,k)=>rowHeight(k))}
+      directions:{value:directions},firstRow,sunDir:{value:sunDir},sunLight:{value:new T.Vector3(...sun?.light??[0,0,0])},sunArea:{value:new T.Vector4(...sun?.area??[0,0,0,0])},rowY:{value:Array.from({length:cells.y},(_,k)=>rowHeight(k))}
     },
     vertexShader:'void main(){gl_Position=vec4(position.xy,0.,1.);}',
     fragmentShader:pathTrace
@@ -208,9 +231,9 @@ async function bake() {
   for(let i=0;i<count;i+=rows) {
     // The upper rows only matter inside the high halls.
     const y=Math.floor(i/cells.x)%cells.y
-    if(y>5&&!Array.from({length:rows},(_,r)=>i+r).some(n=>{
+    if(y>=lowRows&&!Array.from({length:rows},(_,r)=>i+r).some(n=>{
       const p=sceneAt(origin.x+n%cells.x*pitch,origin.z+Math.floor(n/(cells.x*cells.y))*pitch)
-      return Math.floor(n/cells.x)%cells.y<6||p&&p.h>3
+      return Math.floor(n/cells.x)%cells.y<lowRows||p&&p.h>(level?4:height)
     }))continue
     firstRow.value=i
     quad.render(renderer)

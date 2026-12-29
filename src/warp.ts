@@ -1,3 +1,7 @@
+import { passage, reset } from './here'
+import { quarter } from './flicker'
+import { level } from './level'
+
 // Places where space shifts. One lamp circuit goes out, and in the dark the
 // walker is moved to a spot that looks the same. Every rule lets go after a
 // few times, so the exit can always be reached; npm test walks it from each room.
@@ -24,7 +28,10 @@ export function warp(){
   const space={
     // The circuit held out just now, or -1.
     circuit:-1,
+    // The page that goes on from here, if any.
+    href:'',
     reset(){
+      reset()
       loops=delayed=timer=0
       holds=false
       px=pz=NaN
@@ -41,7 +48,7 @@ export function warp(){
           move=undefined
         }
         if(timer<=0)space.circuit=-1
-      }else shift(pos)
+      }else turned=shift(pos)
       px=pos.x
       pz=pos.y
       return turned
@@ -57,7 +64,16 @@ export function warp(){
     pos.y+=dz
     return 0
   }
-  function shift({x,y}:Point){
+  function shift(pos:Point):number|undefined{
+    const {x,y}=pos
+    if(level){
+      const p=passage(x,y)
+      if(!p)return
+      if('href' in p)space.href=p.href
+      else if(p.blink)go(quarter(x,y),p.move)
+      else return p.move(pos)
+      return
+    }
     if(Math.abs(y-z)>1||x<west||x>east)loops=0
     else if(px<=again&&x>again&&loops<repeats){
       loops++

@@ -14,7 +14,7 @@ soaked.userData.finish='puddle'
 const murky=new T.MeshStandardMaterial({color:0x2c3226,roughness:.06,metalness:0})
 murky.userData.finish='water'
 // An uneven round, with u running from the middle to the rim.
-function puddle(g:T.Object3D,x:number,z:number,r:number,seed:number){
+export function puddle(g:T.Object3D,x:number,z:number,r:number,seed:number){
   const shape=new T.CircleGeometry(r,56), {position:p,uv}=shape.attributes
   uv.setXY(0,0,0)
   for(let i=1;i<p.count;i++){
