@@ -88,7 +88,9 @@ try{
   const eyes=sight()
   let hidden=0
   for(let k=0;k<400;k++){
-    const x=((k*.61803)%1*2-1)*(half-r), z=((k*.75488)%1*2-1)*(half-r)
+    // Some stand exactly on a line between two rooms.
+    const on=(v,line)=>line?Math.round(v/4)*4:v
+    const x=on(((k*.61803)%1*2-1)*(half-r),k%5===0), z=on(((k*.75488)%1*2-1)*(half-r),k%5===1)
     if(!free(x,z))continue
     eyes.from(x,z)
     hidden+=eyes.seen.filter(v=>!v).length/1600/400

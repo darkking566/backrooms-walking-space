@@ -94,8 +94,8 @@
     .perf-grid dd[hidden],.perf-grid dt[hidden]{display:none}
     .perf-scale{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:7px;padding-top:7px;border-top:1px solid #ffffff30}
     .ready.perf .perf-scale{pointer-events:auto}
-    #pixelRatio{color-scheme:dark;background:#252d28;color:#ffce91;border:1px solid #ffce9166;border-radius:4px;font:inherit;font-size:12px;font-weight:600;min-width:84px;padding:4px 6px;cursor:pointer}
-    #pixelRatio:hover,#pixelRatio:focus-visible{border-color:#ffce91}
+    .perf-scale select{color-scheme:dark;background:#252d28;color:#ffce91;border:1px solid #ffce9166;border-radius:4px;font:inherit;font-size:12px;font-weight:600;min-width:84px;padding:4px 6px;cursor:pointer}
+    .perf-scale select:hover,.perf-scale select:focus-visible{border-color:#ffce91}
     .mobile .perf-scale{display:none}
     #goal{position:fixed;top:max(28px,calc(12px + env(safe-area-inset-top)));left:50%;transform:translateX(-50%);background:#111412ac;border:1px solid #ffffff30;border-radius:7px;padding:7px 14px;font-size:13px;letter-spacing:.06em;white-space:nowrap;pointer-events:none;font-variant-numeric:tabular-nums}
     #goal b{color:#7de2b1}
@@ -256,6 +256,14 @@
         <option value="1.5">1.50×</option>
         <option value="1.75">1.75×</option>
         <option value="2">2.00×</option>
+      </select>
+    </label>
+    <label class="perf-scale"><span><span lang="zh-Hant">補幀</span><span lang="en">Extra frames</span></span>
+      <select id="extraFrames">
+        <option id="framesOff" value="0">Off</option>
+        <option value="1" selected>×2</option>
+        <option value="2">×3</option>
+        <option value="3">×4</option>
       </select>
     </label>
   </div>

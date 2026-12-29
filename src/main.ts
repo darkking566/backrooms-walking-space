@@ -139,13 +139,19 @@ async function boot() {
   if(width!==innerWidth||height!==innerHeight||dpr!==devicePixelRatio)layout()
   window.addEventListener('resize',relayout)
   window.visualViewport?.addEventListener('resize',relayout)
-  let prev=performance.now(),elapsed=0
+  let prev=performance.now(),elapsed=0,made=0,spent=0,shown=0
   const fog=scene.fog as T.FogExp2, clear=fog.density, lit=fog.color.clone(), mist=level&&!top?mists(Math.random):undefined
   function frame(now:number) {
     const passed=now-prev, dt=Math.max(0,Math.min(passed*.001,.072))
     prev=now
     if(!document.hidden) {
-      if((isMobile||!perf.pixelRatio)&&pace.frame(passed))layout()
+      spent+=passed
+      shown++
+      // In-between frames take next to no time, so go by the average since the last full one.
+      if(!made){
+        if((isMobile||!perf.pixelRatio)&&pace.frame(spent/shown))layout()
+        spent=shown=0
+      }
       elapsed+=dt
       particles(elapsed)
       flick(dt,walk.heldOut())
@@ -159,9 +165,13 @@ async function boot() {
       const speed=walk.update(dt,elapsed)
       if(avatar)avatar.light=T.MathUtils.damp(avatar.light,brightness(probes,avatar.root.position.x,avatar.root.position.z,avatar.root.position.y)*dimming(avatar.root.position.y),6,dt)
       perf.begin(now)
-      cull()
-      film.draw(elapsed,speed)
-      perf.end(now)
+      if(made<perf.extraFrames&&film.between(elapsed))made++
+      else{
+        cull()
+        film.draw(elapsed,speed)
+        made=0
+      }
+      perf.end(now,!made)
     }
     requestAnimationFrame(frame)
   }

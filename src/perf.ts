@@ -1,4 +1,5 @@
 import type { WebGPURenderer } from 'three/webgpu'
+import { isMobile } from './device'
 
 type PerfMemory = { usedJSHeapSize: number }
 
@@ -17,6 +18,13 @@ export function perfMonitor(renderer: WebGPURenderer, initialVisible: boolean, r
   ratio.onchange = () => {
     resize()
     try { localStorage.setItem(ratioKey, ratio.value) } catch { /* Use this page only. */ }
+  }
+  const extra = document.querySelector<HTMLSelectElement>('#extraFrames')!
+  const extraKey = 'backrooms.extraFrames'
+  try { extra.value = localStorage.getItem(extraKey) ?? '1' } catch { /* Storage may be blocked. */ }
+  if (extra.selectedIndex < 0) extra.value = '1'
+  extra.onchange = () => {
+    try { localStorage.setItem(extraKey, extra.value) } catch { /* Use this page only. */ }
   }
   const fpsEl = document.getElementById('perfFps')!
   const modeEl = document.getElementById('perfMode')!
@@ -140,6 +148,8 @@ export function perfMonitor(renderer: WebGPURenderer, initialVisible: boolean, r
 
   return {
     get pixelRatio() { return Number(ratio.value) },
+    // How many frames to work out from each one drawn in full. Phones have no switch for it, so there it stays off.
+    get extraFrames() { return isMobile ? 0 : Number(extra.value) },
     setVisible(show: boolean) {
       visible = show
       syncVisibility()
@@ -167,11 +177,13 @@ export function perfMonitor(renderer: WebGPURenderer, initialVisible: boolean, r
       renderer.info.autoReset = false
       renderer.info.reset()
     },
-    end(now: number) {
+    end(now: number, full: boolean) {
       if (!visible) return
       sumCpuMs += performance.now() - frameStart
-      lastCalls = renderer.info.render.drawCalls
-      lastTris = renderer.info.render.triangles
+      if (full) {
+        lastCalls = renderer.info.render.drawCalls
+        lastTris = renderer.info.render.triangles
+      }
       renderer.info.autoReset = prevAutoReset
 
       if (hasTimestamp && !gpuResolving) {

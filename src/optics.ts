@@ -71,7 +71,9 @@ export function optics(renderer:WebGPURenderer,camera:T.PerspectiveCamera,scene:
   const unproject=uniform(camera.projectionMatrixInverse)
   const jitterNDC=uniform(new T.Vector2(0,0))
   const taaResetU=uniform(1)
-  const cameraWorld=uniform(camera.matrixWorld)
+  // The lens as it stood for the last full frame, from which in-between frames are worked out.
+  const drawnFrom=new T.Matrix4(), drawnVP=new T.Matrix4()
+  const cameraWorld=uniform(drawnFrom), toNow=uniform(new T.Matrix4()), between=uniform(0), grainU=uniform(0)
   const player=avatar?.root
   const drawAvatarShadow=avatar && avatarShadowPass(renderer,avatar)
   const fade=player && avatarFade(renderer,camera,player)
@@ -465,6 +467,14 @@ export function optics(renderer:WebGPURenderer,camera:T.PerspectiveCamera,scene:
     const r2=dot(lens,lens)
     const warped=lens.mul(float(.935).add(r2.mul(.032)))
     const u=warped.mul(.5).add(.5).toVar()
+    // In-between frame: find where each pixel stood in the last full one.
+    If(between.greaterThan(.5),()=>{
+      const want=u.toVar()
+      Loop(5,()=>{
+        const clip=toNow.mul(vec4(point(u),1))
+        u.addAssign(want.sub(clip.xy.div(max(clip.w,.0001)).mul(.5).add(.5)))
+      })
+    })
     const ca=warped.mul(r2).mul(float(.00037).add(motionU.mul(.00014))).toVar()
     const uvRT=rtUV(u)
     const centerSample=sceneHDR.sample(uvRT).level(lod0)
@@ -490,7 +500,7 @@ export function optics(renderer:WebGPURenderer,camera:T.PerspectiveCamera,scene:
     tone.addAssign(vec3(.004,.005,.003).mul(smoothstep(0,.32,luma).oneMinus()))
     const linearOut=max(tone,vec3(0))
     const encoded:any=sRGBTransferOETF(linearOut)
-    const grain=noise(fragCoord().add(fract(timeU.mul(13)).mul(243))).sub(.5)
+    const grain=noise(fragCoord().add(fract(grainU.mul(13)).mul(243))).sub(.5)
     const finalRGB=encoded.add(grain.mul(float(.025).sub(luma.mul(.012))))
     return vec4(finalRGB,1)
   })())
@@ -498,6 +508,7 @@ export function optics(renderer:WebGPURenderer,camera:T.PerspectiveCamera,scene:
   let taaIndex=0, taaFrame=0, resetTAA=true
 
   function renderWorld() {
+    drawnFrom.copy(camera.matrixWorld)
     drawAvatarShadow?.()
     // During a fade, leave the VRM in its shadow scene until the
     // unobstructed room has been drawn from this same viewpoint.
@@ -605,15 +616,30 @@ export function optics(renderer:WebGPURenderer,camera:T.PerspectiveCamera,scene:
         renderer.setRenderTarget(null)
         fade.composite(1)
       }
-      previous.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
+      drawnVP.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
       await gpuReady(renderer)
     },
     draw(t:number,motion:number){
       deltaU.value=t-timeU.value
-      timeU.value=t
+      timeU.value=grainU.value=t
       motionU.value=motion
+      previous.copy(drawnVP)
       renderWorld()
-      previous.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
+      drawnVP.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
+    },
+    // Shows the last full frame as seen from where the lens is now. False if that is no use:
+    // the avatar moves by itself, and after a jump too much is missing.
+    between(t:number){
+      const a=drawnFrom.elements, b=camera.matrixWorld.elements
+      const moved=Math.hypot(a[12]-b[12],a[13]-b[13],a[14]-b[14]), facing=a[8]*b[8]+a[9]*b[9]+a[10]*b[10]
+      if(resetTAA||player?.visible||moved>.25||facing<Math.cos(.14))return false
+      toNow.value.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(drawnFrom)
+      grainU.value=t
+      between.value=1
+      renderer.setRenderTarget(null)
+      film.render(renderer)
+      between.value=0
+      return true
     }
   }
 }
