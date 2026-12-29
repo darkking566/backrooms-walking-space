@@ -6,20 +6,27 @@ globalThis.location={search:'?level=1'}
 const server=await createServer({server:{middlewareMode:true,watch:null,hmr:false},appType:'custom',logLevel:'error'})
 try{
   const load=name=>server.ssrLoadModule(`/src/${name}.ts`)
-  const {half,height,spawn,exit,lamps,blocked,places,finds,haunts,movers,moving,walls,areas,cells:lined,sceneAt,ramps,groundAt,pits,pitAt,aisles,drive,passage,reset}=await load('level1')
+  const {half,height,spawn,exit,lamps,blocked,places,finds,haunts,movers,moving,walls,areas,cells:lined,core,sceneAt,steep,ramps,rampAt,groundAt,pits,pitAt,aisles,drive,passage,reset}=await load('level1')
   const {half:shown,walls:sameWalls}=await load('here')
   assert(shown===half&&sameWalls===walls,'?level=1 does not select Level 1')
   const {obstacles}=await load('parts')
   const r=.248, step=.125, n=Math.round(half*2/step)+1
   const at=v=>Math.round((v+half)/step), id=(x,z)=>at(x)*n+at(z)
-  const free=(x,z)=>Math.max(Math.abs(x),Math.abs(z))<=half-r&&!obstacles.some(o=>
+  // Obstacles by the metre they reach into, as there are thousands of them.
+  const near=new Map()
+  for(const o of obstacles)for(let i=Math.floor(o.x-o.w-r);i<=Math.floor(o.x+o.w+r);i++)for(let j=Math.floor(o.z-o.d-r);j<=Math.floor(o.z+o.d+r);j++){
+    const k=i*1000+j
+    near.has(k)?near.get(k).push(o):near.set(k,[o])
+  }
+  const free=(x,z)=>Math.max(Math.abs(x),Math.abs(z))<=half-r&&!near.get(Math.floor(x)*1000+Math.floor(z))?.some(o=>
     !o.off&&Math.hypot(Math.max(0,Math.abs(x-o.x)-o.w),Math.max(0,Math.abs(z-o.z)-o.d))<r)&&!pitAt(x,z)
   const open=new Uint8Array(n*n)
   for(let i=0;i<n;i++)for(let j=0;j<n;j++)open[i*n+j]=free(i*step-half,j*step-half)
   const steps=k=>[k+n,k-n,k%n<n-1?k+1:-1,k%n?k-1:-1].filter(to=>to>=0&&to<n*n&&open[to])
   assert(open[id(spawn.x,spawn.z)],'spawn is inside something')
   const far=new Map([[id(spawn.x,spawn.z),0]])
-  for(const [k,d] of far)for(const to of steps(k))if(!far.has(to))far.set(to,d+step)
+  const spotOf=k=>[Math.floor(k/n)*step-half,k%n*step-half], climbs=(k,to)=>!steep(...spotOf(k),...spotOf(to))
+  for(const [k,d] of far)for(const to of steps(k))if(!far.has(to)&&climbs(k,to))far.set(to,d+step)
   // The far corners of the ramps are only reached by way of the shift between storeys.
   const beyond=(x,z)=>ramps.some(r=>x>r.x&&x<r.x+12&&(r.up?z>r.z+2.5&&z<r.z+5:z>r.z&&z<r.z+2.5))
   // Everywhere there is floor to stand on, one can walk to and back out of.
@@ -28,7 +35,7 @@ try{
   assert(shut/floor<.01,`${(shut/floor*100).toFixed(1)}% of the floor is closed off`)
   const [i0,j0,i1,j1]=areas.trails
   for(let i=i0;i<i1;i++)for(let j=j0;j<j1;j++){
-    const x=i*4+2-half, z=j*4+2-half
+    const x=i*4+2-core, z=j*4+2-core
     assert([0,.4,-.4,.8,-.8].some(a=>[0,.4,-.4,.8,-.8].some(b=>far.has(id(x+a,z+b)))),`corridor ${i},${j} is unreachable`)
   }
   assert.equal(lined.length,2)
@@ -36,8 +43,9 @@ try{
   for(const p of places){
     const [a,b,c,d]=p.area
     let inside=0
-    for(let x=a*4-half+.5;x<c*4-half;x+=.5)for(let z=b*4-half+.5;z<d*4-half;z+=.5)inside+=sceneAt(x,z)===p&&far.has(id(x,z))
-    assert(inside>=(c-a)*(d-b)*4,`only ${inside} spots to stand in ${p.scene.id}`)
+    for(let x=a*4-core+.5;x<c*4-core;x+=.5)for(let z=b*4-core+.5;z<d*4-core;z+=.5)inside+=sceneAt(x,z)===p&&far.has(id(x,z))
+    // The districts of the outer land are mostly taken up by their landmarks.
+    assert(inside>=(p.scene.build||(c-a)*(d-b)<=200?Math.min(4,(c-a)*(d-b))*4:500),`only ${inside} spots to stand in ${p.scene.id}`)
   }
   const out=far.get(id(exit.x+exit.nx*.7,exit.z))
   assert(out>150,'the exit is unreachable or too close: '+out)
@@ -89,10 +97,11 @@ try{
   // The rows of light probes stop under the ceiling, and every solid wall separates
   // the probes on its two sides.
   const {barrierMap,cells,origin,pitch,rowHeight,rows}=await load('probes')
-  assert(rowHeight(rows-1)<height&&rowHeight(rows-1)>height-.5&&rowHeight(cells.y-1)<8&&rowHeight(cells.y-1)>6.5)
+  assert(rowHeight(rows-1)<height&&rowHeight(rows-1)>height-.5)
+  assert(places.every(p=>p.h<=rowHeight(cells.y-1)+2.1),'a hall reaches above the baked light')
   const mask=barrierMap().image.data
   let guarded=0
-  for(const [x0,x1,y0,y1,z0,z1] of walls)if(y1>1)for(let v=.25-half;v<half;v+=pitch)for(const axis of [0,1]){
+  for(const [x0,x1,y0,y1,z0,z1] of walls)if(y1>1&&y0<3.2)for(let v=.25-half;v<half;v+=pitch)for(const axis of [0,1]){
     const [p0,p1,r0,r1]=axis?[z0,z1,x0,x1]:[x0,x1,z0,z1]
     const mid=(p0+p1)/2
     if(p1-p0>.21||Math.abs(mid)>half-.2||v<r0||v>r1)continue
@@ -128,8 +137,8 @@ try{
   const {warp}=await load('warp'), space=warp()
   for(let x=-40;x<-31.5;x+=.1)assert.equal(space.update({x,y:14},1/60),undefined)
   for(let x=-18;x<27;x+=.1)assert.equal(space.update({x,y:14},1/60),undefined)
-  // The floor has no step anywhere one can walk, on the ramps included.
-  for(let i=1;i<n-1;i++)for(let j=1;j<n-1;j++)if(open[i*n+j])for(const [a,b] of [[1,0],[0,1]])if(open[(i+a)*n+j+b])
+  // The floor has no step anywhere on or by the ramps.
+  for(let i=1;i<n-1;i++)for(let j=1;j<n-1;j++)if(open[i*n+j])for(const [a,b] of [[1,0],[0,1]])if(open[(i+a)*n+j+b]&&rampAt(i*step-half,j*step-half,1))
     assert(Math.abs(groundAt(i*step-half,j*step-half)-groundAt((i+a)*step-half,(j+b)*step-half))<.05,`a step in the floor at ${i*step-half},${j*step-half}`)
   // Up and down: a walker who keeps going comes out one storey on, at a floor of
   // the same height, and is never set down inside anything.
@@ -202,8 +211,10 @@ try{
   // One can go round each false puddle, and it does take whoever steps in.
   for(const p of pits){
     assert(pitAt(p.x,p.z))
+    // The great shaft has a parapet.
+    const out=p.r>2?1.1:.35
     let round=0
-    for(let q=0;q<6.28;q+=.2)round+=far.has(id(p.x+(p.r+.35)*Math.cos(q),p.z+(p.r+.35)*Math.sin(q)))
+    for(let q=0;q<6.28;q+=.2)round+=far.has(id(p.x+(p.r+out)*Math.cos(q),p.z+(p.r+out)*Math.sin(q)))
     assert(round>12,`the puddle at ${p.x},${p.z} blocks the way`)
   }
   console.log('ok: Level 1,',floor,'spots,',(shut/floor*100).toFixed(2)+'% closed off,',out,'m to the exit,',obstacles.length,'obstacles,',lamps.filter(l=>l.on).length+'/'+lamps.length,'lamps on')

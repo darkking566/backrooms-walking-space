@@ -142,7 +142,8 @@ const square=(path:T.Path,x:number,y:number,r:number,d=r)=>{
 function ceiling(root:T.Group){
   const tile=tiles(), high=places.filter(p=>p.h>height)
   const shape=square(new T.Shape(),0,0,half) as T.Shape
-  shape.holes=high.map(p=>square(new T.Path(),p.x,-p.z,p.w*2,p.d*2))
+  // Holes that share an edge cannot be cut; the rim left between them is hidden in the wall.
+  shape.holes=high.map(p=>square(new T.Path(),p.x,-p.z,p.w*2-.03,p.d*2-.03))
   clad(root,tile,new T.ExtrudeGeometry(shape,{depth:.1,bevelEnabled:false}).rotateX(-Math.PI/2).translate(0,height,0),1,1,.5)
   for(const {x,z,w,d,h} of high)solid(root,tile,[x-w*2,x+w*2,h,h+.1,z-d*2,z+d*2],1,1,.5)
 }

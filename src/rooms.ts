@@ -2,6 +2,7 @@ import * as T from 'three'
 import { ball, box, paint, rod, slab } from './parts'
 import { at, cabinet, carton, door, fire, floorLamp, officeChair, picture, plainChair, plant, shelf, sign, snow, sofa, table, tv } from './furniture'
 import { blob, both, cushion, limb, rope, sheet, type Bar } from './shapes'
+import { trolley } from './nooks'
 import { inView } from './view'
 import type { Kit, Scene } from './kit'
 
@@ -194,12 +195,7 @@ export const rooms:Scene[]=[
     }
     sign(k.g,['杏仁水　今日特價　免費','ALMOND WATER · TODAY: FREE'],5,.5,0,2.85,-k.D+.03,{fg:'#fff8e0',bg:'#2f6a4a',glow:1.6})
     for(const [x,z,t] of [[-4.6,1.2,.3],[-4.9,-3.8,1.2],[1.6,3.6,2]]){
-      const g=at(k.g,x,z,t), wire=steel()
-      for(let i=0;i<7;i++)for(const s of [-1,1])rod(g,wire,s*.27,.5,-.4+i*.13,s*.27,.95,-.4+i*.14,.006,4)
-      for(const y of [.5,.95])for(const s of [-1,1])rod(g,wire,s*.27,y,-.42,s*.27,y,.45,.01,5)
-      box(g,wire,0,.49,0,.54,.012,.86)
-      rod(g,paint(0xb5434a,.5,0),-.28,1,-.5,.28,1,-.5,.018)
-      for(const x of [-.22,.22])for(const z of [-.35,.35])rod(g,black(),x-.02,.06,z,x+.02,.06,z,.06,10)
+      trolley(at(k.g,x,z,t))
       k.block(x,z,.9,.9,1)
     }
     box(k.g,oak(),4.7,.5,-2.6,.7,1,1.8)
@@ -565,7 +561,8 @@ export function bear(g:T.Object3D,color=0x8a6236){
 }
 
 // Pointing at +z, cut off behind where the wall has it: at z=back(x).
-export function sedan(g:T.Object3D,back:(x:number)=>number,color=0x7a2a26){
+// `rough` halves the count of its facets, for cars in heaps.
+export function sedan(g:T.Object3D,back:(x:number)=>number,color=0x7a2a26,rough=false){
   const body=paint(color,.25,.4), glass=paint(0x141b1f,.06,.2), chrome=paint(0xb8b6ac,.18,.9), rubber=paint(0x171614,.85,0), seam=paint(0x1c0c0a,.7,0)
   const mix=(a:number,b:number,q:number)=>a+(b-a)*q, wheels=[1.02,-1.53]
   // A cross-section from the middle of the top (t=0) round a corner down to the edge (t=1).
@@ -586,8 +583,24 @@ export function sedan(g:T.Object3D,back:(x:number)=>number,color=0x7a2a26){
   sheet(g,body,(u,v)=>{
     const q=u/.12
     return q<1?hull(1.57,v*2-1,1-q):hull(mix(1.57,-2.5,(u-.12)/.88),v*2-1)
-  },132,30)
+  },rough?50:132,rough?16:30)
   box(g,rubber,0,.42,.81+back(0)/2,1.2,.4,1.62-back(0))
+  // A car that is not cut off by a wall needs its tail: the hull ends open there.
+  if(back(0)<=-2.5){
+    sheet(g,body,(u,v)=>{
+      const [x,y]=hull(-2.5,v*2-1), a=u*PI/2, q=Math.max(0,cos(a))**.35
+      return [x*q,.2+(y-.2)*q,-2.5-.13*sin(a)**.7]
+    },rough?8:16,rough?16:30)
+    for(const s of [-1,1]){
+      slab(g,rubber,s*.57,.68,-2.615,.4,.17,.06,.02)
+      slab(g,paint(0xa01812,.2,0,.25),s*.63,.68,-2.63,.24,.13,.05,.02)
+      slab(g,paint(0xd9761e,.2,0),s*.46,.68,-2.63,.08,.13,.05,.015)
+      rod(g,chrome,s*.5,.22,-2.4,s*.5,.22,-2.7,.026,10)
+    }
+    limb(g,chrome,[[-.885,.4,-2.2],[-.88,.4,-2.46],[-.74,.4,-2.66],[-.35,.4,-2.71],[.35,.4,-2.71],[.74,.4,-2.66],[.88,.4,-2.46],[.885,.4,-2.2]],[.045,.06,.06,.06,.06,.06,.045],10,rough?18:36)
+    sign(at(g,0,-2.645,PI),['B4C-R00M','B4C-R00M'],.46,.13,0,.62,0)
+    slab(g,chrome,0,.79,-2.625,.2,.03,.03,.01)
+  }
   // The cabin, with the panes lying a little proud of it.
   const line=[[.66,.9],[.3,1.13],[0,1.32],[-.16,1.385],[-.5,1.42],[-.95,1.39],[-1.12,1.33],[-1.4,1.13],[-1.72,.92]]
   const roof=new T.CatmullRomCurve3(line.map(([z,y])=>new T.Vector3(0,y,z)),false,'centripetal')
@@ -595,7 +608,7 @@ export function sedan(g:T.Object3D,back:(x:number)=>number,color=0x7a2a26){
     const {y,z}=roof.getPoint(Math.min(1,Math.max(0,u)))
     return section(t,.77-(y-.88)*.36,y,Math.min(.07,Math.max(.004,(y-.89)*.4)),.77,.87,z)
   }
-  sheet(g,body,(u,v)=>cabin(u,v*2-1),44,26)
+  sheet(g,body,(u,v)=>cabin(u,v*2-1),rough?18:44,rough?14:26)
   const pane=(u0:number,u1:number,t0:number,t1:number)=>sheet(g,glass,(u,v)=>cabin(mix(u0,u1,u),mix(t0,t1,v)),16,10,.026)
   pane(.03,.33,-.37,.37)
   pane(.77,.97,-.37,.37)

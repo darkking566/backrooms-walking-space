@@ -4,12 +4,14 @@ import { abs, clamp, dot, float, max, select, shadow, texture, uniform, vec2, ve
 import { level, top } from './level'
 import { isMobile } from './device'
 
-// Sunlight, for the top of Level 1 and for the garden, where it falls in between
-// the pillars of the far wall. Nothing it shines on ever moves, so its shadows
+// Sunlight, for the top of Level 1, and for the courtyard and the garden behind
+// it, where it falls in between the pillars of the far wall. Nothing it shines on ever moves, so its shadows
 // are drawn once. The bake counts its way off the walls in as well.
-type Sun={dir:[number,number,number],light:[number,number,number],area:[number,number,number,number],reach:number,soft:number}
+// `open` is where the courtyard begins, and what is left there of light and haze: all
+// of it would be too much for eyes that come from the halls.
+type Sun={dir:[number,number,number],light:[number,number,number],area:[number,number,number,number],reach:number,soft:number,open?:[z:number,share:number]}
 export const sun:Sun|undefined=top?{dir:[-.62,.58,-.52],light:[15,13.4,11],area:[-400,400,-400,400],reach:64,soft:0}
-  :level?{dir:[.42,.6,1],light:[34,29,14.5],area:[-47.9,-16.1,24.1,49],reach:26,soft:.2}:undefined
+  :level?{dir:[.42,.6,1],light:[34,29,14.5],area:[-47.9,-.1,24.1,79.9],reach:40,soft:.2,open:[48,.4]}:undefined
 const dir=new T.Vector3(...sun?.dir??[0,1,0]).normalize()
 export const sunDir=dir
 
@@ -61,7 +63,10 @@ export const sunAt=(p:any,taps=4):any=>{
   if(top)return select(drawn,lit,1)
   return select(p.x.greaterThan(x0).and(p.x.lessThan(x1)).and(p.z.greaterThan(z0)).and(p.z.lessThan(z1)).and(drawn),lit,0)
 }
+const outside=(p:any,share:number):any=>sun?.open?select(p.z.greaterThan(sun.open[0]).and(p.x.lessThan(0)),share,1):float(1)
+// How much the air holds of the light in it.
+export const airTSL=(p:any):any=>outside(p,.07)
 // What it adds to the light on a surface. Leaves let a little through.
 export const sunTSL=(p:any,n:any):any=>sun
-  ?vec3(...sun.light).mul(sunAt(p.add(n.mul(top?.08:.04)))).mul(max(clamp(dot(n,vec3(dir.x,dir.y,dir.z)),0,1),sun.soft))
+  ?vec3(...sun.light).mul(outside(p,sun.open?.[1]??1)).mul(sunAt(p.add(n.mul(top?.08:.04)))).mul(max(clamp(dot(n,vec3(dir.x,dir.y,dir.z)),0,1),sun.soft))
   :vec3(0)

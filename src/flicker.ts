@@ -11,7 +11,7 @@ export const failing=[
 ]
 export const levels=[1,1,1,1]
 // In Level 1 the storerooms alone have a circuit of their own, the second one.
-export const quarter=(x:number,z:number)=>level?Number(x>15.9&&z<-31.9):(x>0?1:0)+(z>0?2:0)
+export const quarter=(x:number,z:number)=>level?Number(x>15.9&&x<48&&z<-31.9&&z>-48):(x>0?1:0)+(z>0?2:0)
 
 // Two switches make one flash. This dwell keeps each group under three
 // flashes a second, the usual limit for photosensitive viewers.

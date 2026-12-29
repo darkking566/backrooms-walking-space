@@ -125,6 +125,13 @@ class RoomNodeMaterial extends MeshStandardNodeMaterial {
       this.depthWrite=false
       this.opacityNode=this.soak.damp.mul(.5).add(this.soak.water.mul(.3))
     }
+    // Glass and film; steam thins out towards its edge.
+    if(source.transparent&&(!this.finish||this.finish==='steam')){
+      this.transparent=true
+      this.opacity=source.opacity
+      this.depthWrite=source.depthWrite
+      if(this.finish==='steam')this.opacityNode=abs(dot(normalView,positionViewDirection)).pow(2.5).mul(source.opacity)
+    }
     if(this.finish==='water'||this.finish==='puddle')this.normalNode=rippleTSL(positionWorld)
     const glow:any=picture?picture:source.userData.paintEmissive?diffuseColor.rgb.mul(attribute('emissiveGain','float')):this.finish==='flicker'?materialEmissive.mul(level?flickerTSL(positionWorld).pow(2):flickerTSL(positionWorld)):this.finish==='glimmer'?materialEmissive.mul(glimmerTSL(positionWorld)):this.finish==='sky'?materialEmissive.mul(attribute('color','vec3')):materialEmissive
     this.emissiveNode=glow.mul(dimTSL(positionWorld))

@@ -31,7 +31,7 @@ try{
     if(!sceneAt(x,z))assert(seen.has(at(x)*n+at(z)),`room at ${x},${z} is unreachable`)
   }
   // Every landmark can be entered, by each of its doorways, and has room to look around.
-  assert(places.length>=60&&new Set(places.map(p=>p.scene.id)).size===places.length)
+  assert(places.length>=115&&new Set(places.map(p=>p.scene.id)).size===places.length)
   for(const p of places){
     let inside=0
     for(let x=p.x-p.w*2+.5;x<p.x+p.w*2;x+=.5)for(let z=p.z-p.d*2+.5;z<p.z+p.d*2;z+=.5)inside+=seen.has(at(x)*n+at(z))

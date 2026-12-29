@@ -7,7 +7,7 @@ import {
   uv, vec2, vec3, vec4, viewportSize
 } from 'three/tsl'
 import { hazeTSL } from './probes'
-import { sun, sunAt } from './sun'
+import { airTSL, sun, sunAt } from './sun'
 import { wetTSL } from './mirror'
 import { gpuReady } from './startup'
 import { level, top } from './level'
@@ -219,14 +219,14 @@ export function optics(renderer:WebGPURenderer,camera:T.PerspectiveCamera,scene:
     const at=eye.add(stride.mul(noise(fragCoord()))).toVar()
     const lit=vec3(0).toVar()
     Loop(16,()=>{
-      lit.addAssign(hazeTSL(probes,at))
+      lit.addAssign(sun?.open?hazeTSL(probes,at).mul(airTSL(at)):hazeTSL(probes,at))
       at.addAssign(stride)
     })
     // Shafts of sunlight, where it comes in between the pillars. Their edges are hard: more steps.
     if(sun&&!top){
       const fine=stride.div(4), spot=eye.add(fine.mul(noise(fragCoord().add(fract(timeU.mul(7)).mul(91))))).toVar(), rays=float(0).toVar()
       Loop(64,()=>{
-        rays.addAssign(sunAt(spot,1))
+        rays.addAssign(sunAt(spot,1).mul(airTSL(spot)))
         spot.addAssign(fine)
       })
       lit.addAssign(vec3(...sun.light).mul(rays.mul(.02)))

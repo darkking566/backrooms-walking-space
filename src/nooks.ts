@@ -538,6 +538,7 @@ export const nooks:Scene[]=[
       ball(k.g,glow(0xffb040,12),x,.14,-.5,.035,.05,.035)
     }
     sign(k.g,['他們走到這裡','THEY CAME THIS FAR'],1.7,.26,0,1.75,-k.D+.02,{written:true})
+    k.lamp(0,.2,{warm:true})
   })
 ]
 nooks.push(nook('timeout','罰坐的角落','The Naughty Corner','few',k=>{
@@ -604,7 +605,7 @@ function hand(g:T.Object3D,mat:T.Material,pose:number){
     return bars
   },.011,.0052)
 }
-function trolley(g:T.Object3D){
+export function trolley(g:T.Object3D){
   const wire=steel(), chrome=paint(0x9c9c96,.28,.8), red=paint(0xa8322a,.45,0), tyre=paint(0x24221f,.8,0), mix=(a:number,b:number,q:number)=>a+(b-a)*q
   // A point on the basket: across from -1 to 1, up and forward from 0 to 1. It narrows down and forward, so that the next one fits in.
   const at3=(a:number,b:number,c:number):[number,number,number]=>[a*mix(.265,.2,c)*mix(.86,1,b),mix(.44+.05*c,.9-.03*c,b),mix(mix(-.36,-.42,b),mix(.34,.47,b),c)]

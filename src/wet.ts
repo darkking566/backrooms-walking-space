@@ -1,7 +1,7 @@
 // Where water stands on the floor of Level 1, as a sheet of numbers seen from
 // above: r is how deep it lies (water from .5 on), g how damp the tyre marks are,
 // b how polished the floor is. src/mirror.ts and src/materials.ts draw from it.
-export const wetSize=768
+export const wetSize=1280
 export type Wet=Uint8Array<ArrayBuffer>
 const lattice=(i:number,k:number)=>{
   const v=Math.sin(i*127.1+k*311.7)*43758.5453

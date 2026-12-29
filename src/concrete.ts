@@ -94,6 +94,27 @@ export const courses=()=>material(1024,'concrete',(c,n,rand)=>{
   blotches(c,n,rand,30000,.6)
 })
 
+// Glazed tiles 20 cm wide, no two quite alike, with dirt in the joints. 2 m to the sheet.
+export const glazed=()=>material(1024,'concrete',(c,n,rand)=>{
+  c.fillStyle='#6f716a'
+  c.fillRect(0,0,n,n)
+  const w=n/10
+  for(let j=0;j<10;j++)for(let i=0;i<10;i++){
+    const v=206+Math.floor(rand()*30), x=i*w, y=j*w
+    const shade=c.createLinearGradient(x,y,x+w,y+w)
+    shade.addColorStop(0,`rgb(${v+14},${v+14},${v+10})`)
+    shade.addColorStop(1,`rgb(${v-10},${v-9},${v-14})`)
+    c.fillStyle=shade
+    c.fillRect(x+1.5,y+1.5,w-3,w-3)
+    if(rand()<.07)crack(c,rand,x+rand()*w,y+rand()*w,rand()*7,6,w/9,'#4a4c4a90')
+  }
+  for(let i=0;i<60;i++){
+    const x=Math.floor(rand()*10)*w, y=rand()*n
+    c.fillStyle='#5a4a2a1c'
+    c.fillRect(x-2,y,5,40+rand()*160)
+  }
+})
+
 // An uneven patch with a ragged edge.
 const patch=(c:CanvasRenderingContext2D,rand:()=>number,x:number,y:number,r:number,tall=1)=>{
   const n=22, [p,q0,s]=[rand()*7,rand()*7,rand()*7]

@@ -2,7 +2,7 @@ import * as T from 'three'
 import { BVHShaderGLSL as glsl, MeshBVH, MeshBVHUniformStruct, FloatVertexAttributeTexture, SAH } from 'three-mesh-bvh'
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
 import { batchScene } from '../src/batch'
-import { cells, origin, pitch, rowHeight, rows as lowRows } from '../src/probes'
+import { cells, origin, packProbes, pitch, rowHeight, rows as lowRows } from '../src/probes'
 import { sun, sunDir } from '../src/sun'
 import { loadSurfaces } from '../src/surface'
 import { blocked, groundAt, height, inManila, sceneAt } from '../src/here'
@@ -80,6 +80,7 @@ const pathTrace=/*glsl*/`
   uniform vec3 origin, cells;
   uniform vec3 sunDir, sunLight;
   uniform vec4 sunArea;
+  uniform vec2 sunOpen;
   uniform float pitch, firstRow, rowY[${cells.y}];
   uniform sampler2D directions;
   float seed;
@@ -101,7 +102,8 @@ const pathTrace=/*glsl*/`
       if(bounce==0 && side<0. && dist<.31) return vec4(-1);
       pos+=dir*dist+n*.001;
       vec4 finish=texelFetch1D(swatches,ids.x);
-      if(finish.a>900.)finish.a-=1000.;
+      // Over the courtyard the sky gives more light than it shows.
+      if(finish.a>900.)finish.a=(finish.a-1000.)*${sun?.open?'2.6':'1.'};
       sum+=weight*finish.rgb*max(0.,finish.a);
       failing+=weight.g*finish.g*max(0.,-finish.a);
       weight*=min(finish.rgb,vec3(.84));
@@ -111,7 +113,7 @@ const pathTrace=/*glsl*/`
         vec3 n2=vec3(0),uv2=vec3(0);
         float side2=0.,dist2=0.;
         bool shut=bvhIntersectFirstHit(sceneBVH,pos,sunDir,id2,n2,uv2,side2,dist2);
-        if(!shut||texelFetch1D(swatches,id2.x).a>900.)sum+=weight*sunLight*dot(n,sunDir)*.31831;
+        if(!shut||texelFetch1D(swatches,id2.x).a>900.)sum+=weight*sunLight*dot(n,sunDir)*.31831*(pos.z>sunOpen.x&&pos.x<0.?sunOpen.y:1.);
       }
       if(bounce==5) break;
       float y=rng()*2.-1., phi=rng()*6.2831853;
@@ -125,6 +127,8 @@ const pathTrace=/*glsl*/`
     vec3 grid=vec3(mod(k,cells.x),mod(floor(k/cells.x),cells.y),floor(k/(cells.x*cells.y)));
     vec3 pos=vec3(origin.x+grid.x*pitch,rowY[int(grid.y+.5)],origin.z+grid.z*pitch);
     vec3 dir=texelFetch(directions,ivec2(int(gl_FragCoord.x),0),0).xyz;
+    float a=mod(k,61.)*.10300516, c=cos(a), s=sin(a);
+    dir.xz=vec2(dir.x*c-dir.z*s,dir.x*s+dir.z*c);
     seed=fract(sin(dot(gl_FragCoord.xy,vec2(31.3,1.24)))*689.43);
     gl_FragColor=trace(pos,dir);
   }`
@@ -133,13 +137,18 @@ const pathTrace=/*glsl*/`
 function integrate(batch:Float32Array, first:number, dir:Float32Array, dst:Uint16Array) {
   const sum=new Float64Array(24), failing=new Float64Array(6)
   for(let r=0;r<rows;r++){
+    // Each probe looks along directions of its own, so that what one misses the next one finds.
+    const a=(first+r)%61*.10300516, c=Math.cos(a), t=Math.sin(a), d3=[0,0,0]
     sum.fill(0)
     failing.fill(0)
     for(let s=0;s<rays;s++){
       const i=(r*rays+s)*4
       if(batch[i]<0)continue
+      d3[0]=dir[s*4]*c-dir[s*4+2]*t
+      d3[1]=dir[s*4+1]
+      d3[2]=dir[s*4]*t+dir[s*4+2]*c
       for(let axis=0;axis<3;axis++){
-        const d=dir[s*4+axis],w=Math.abs(d)
+        const d=d3[axis],w=Math.abs(d)
         const k=(axis*2+(d<0?1:0))*4
         for(let j=0;j<3;j++) sum[k+j]+=w*batch[i+j]
         sum[k+3]+=w
@@ -177,18 +186,22 @@ function smooth(data:Uint16Array){
   const rooms=Array.from({length:cells.x*cells.z},(_,n)=>{
     const x=origin.x+n%cells.x*pitch, z=origin.z+Math.floor(n/cells.x)*pitch, p=sceneAt(x,z)
     // Thick columns and the like stay out of it.
-    return inManila(x,z)?'manila':p&&!blocked(x,1,z)?p:undefined
+    // In the outer land of Level 1 a whole district is one place, with walls in it.
+    const plain=level&&!top&&Math.max(Math.abs(x),Math.abs(z))>48&&p&&!('build' in p.scene)
+    return inManila(x,z)?'manila':p&&!blocked(x,1,z)?plain?Math.floor(x/4)+','+Math.floor(z/4):p:undefined
   })
   for(let k=0;k<cells.z;k++)for(let i=0;i<cells.x;i++){
-    const room=rooms[k*cells.x+i], inside=(a:number,b:number)=>rooms[b*cells.x+a]===room
-    if(!room)continue
+    const room=rooms[k*cells.x+i], x=origin.x+i*pitch, z=origin.z+k*pitch
+    // The old halls of Level 1 are no rooms: there only those are taken that no wall is between.
+    const open=!room&&level&&!top&&!blocked(x,1,z), reach=2
+    const inside=(a:number,b:number)=>open?a>=0&&b>=0&&a<cells.x&&b<cells.z&&!rooms[b*cells.x+a]&&!blocked(origin.x+a*pitch,1,origin.z+b*pitch)&&[.25,.5,.75].every(q=>!blocked(x+(a-i)*pitch*q,1,z+(b-k)*pitch*q)):rooms[b*cells.x+a]===room
+    if(!room&&!open)continue
+    const near:[number,number][]=[]
+    for(let dk=-reach;dk<=reach;dk++)for(let di=-reach;di<=reach;di++)if(inside(i+di,k+dk))near.push([di,dk])
     for(let y=0;y<cells.y;y++)for(let lobe=0;lobe<6;lobe++)for(let c=0;c<4;c++){
-      let sum=0, n=0
-      for(let dk=-2;dk<=2;dk++)for(let di=-2;di<=2;di++)if(inside(i+di,k+dk)){
-        sum+=from[(((k+dk)*cells.y+y)*cells.x*6+lobe*cells.x+i+di)*4+c]
-        n++
-      }
-      data[((k*cells.y+y)*cells.x*6+lobe*cells.x+i)*4+c]=T.DataUtils.toHalfFloat(sum/n)
+      let sum=0
+      for(const [di,dk] of near)sum+=from[(((k+dk)*cells.y+y)*cells.x*6+lobe*cells.x+i+di)*4+c]
+      data[((k*cells.y+y)*cells.x*6+lobe*cells.x+i)*4+c]=T.DataUtils.toHalfFloat(sum/near.length)
     }
   }
 }
@@ -217,7 +230,7 @@ async function bake() {
   const shader=new T.ShaderMaterial({
     uniforms:{
       sceneBVH:{value:bvh},swatches:{value:paint},origin:{value:origin},cells:{value:cells},pitch:{value:pitch},
-      directions:{value:directions},firstRow,sunDir:{value:sunDir},sunLight:{value:new T.Vector3(...sun?.light??[0,0,0])},sunArea:{value:new T.Vector4(...sun?.area??[0,0,0,0])},rowY:{value:Array.from({length:cells.y},(_,k)=>rowHeight(k))}
+      directions:{value:directions},firstRow,sunDir:{value:sunDir},sunLight:{value:new T.Vector3(...sun?.light??[0,0,0])},sunArea:{value:new T.Vector4(...sun?.area??[0,0,0,0])},sunOpen:{value:new T.Vector2(...sun?.open??[1e6,1])},rowY:{value:Array.from({length:cells.y},(_,k)=>rowHeight(k))}
     },
     vertexShader:'void main(){gl_Position=vec4(position.xy,0.,1.);}',
     fragmentShader:pathTrace
@@ -244,8 +257,9 @@ async function bake() {
   if(!data.some((v,i)=>i%4!==3 && v>0))throw Error('All probes are black')
   smooth(data)
   // The grain of the tracing is coarser than these bits; without them it packs well.
-  for(let i=0;i<data.length;i++)data[i]=Math.min(0x7bff,data[i]+8)&0xfff0
-  const packed=new Response(new Blob([data.buffer]).stream().pipeThrough(new CompressionStream('gzip')))
+  const plain=level&&!top
+  if(!plain)for(let i=0;i<data.length;i++)data[i]=Math.min(0x7bff,data[i]+8)&0xfff0
+  const packed=new Response(new Blob([plain?packProbes(data):data.buffer]).stream().pipeThrough(new CompressionStream('gzip')))
   const a=document.createElement('a')
   a.href=URL.createObjectURL(await packed.blob())
   a.download='roomlight.bin'

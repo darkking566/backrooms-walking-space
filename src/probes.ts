@@ -7,19 +7,45 @@ import { level, top as roof } from './level'
 // Baked irradiance: six directional lobes per probe, side by side along X.
 // Alpha holds the green light of the failing lamps alone, scaled at run time.
 // Six rows fill an ordinary room. Three wider ones above serve the high halls.
-// Level 1 has eight, and two wider ones for the parts that are 8 m high.
+// Level 1 has eight, and four wider ones for the halls, which go up to 14 m.
 export const rows=level?8:6
-export const cells=new T.Vector3(half*4,roof?rows:rows+(level?2:3),half*4)
+export const cells=new T.Vector3(half*4,roof?rows:rows+(level?4:3),half*4)
 export const origin=new T.Vector3(.25-half,.125,.25-half)
 export const pitch=.5
 const top=origin.y+(rows-1)*pitch, wide=level?2.1:3.1
 export const rowHeight=(k:number)=>k<rows?origin.y+k*pitch:top+(k-rows+1)*wide
 const rowTSL=(y:any)=>select(y.lessThan(top),y.sub(origin.y).div(pitch),y.sub(top).div(wide).add(rows-1))
 
+// The file of Level 1 holds, for each value, how far it is from what its neighbours
+// to the left and behind foretell: half the size. The coarse steps are below the grain of the tracing.
+const slab=cells.x*24*cells.y, stepBits=5
+const foretell=(d:Uint16Array,i:number)=>{
+  const x=i%(cells.x*24)>3, z=i>=slab
+  return (x?d[i-4]:0)+(z?d[i-slab]:0)-(x&&z?d[i-slab-4]:0)
+}
+export function packProbes(data:Uint16Array){
+  const n=data.length, q=data.map(v=>Math.min(0x7bff,v+16)>>stepBits), out=new Uint8Array(n*2)
+  for(let i=0;i<n;i++){
+    const v=q[i]-foretell(q,i), z=v<0?-2*v-1:2*v
+    out[i]=z&255
+    out[i+n]=z>>8
+  }
+  return out
+}
+export function unpackProbes(bytes:Uint8Array){
+  const n=bytes.length/2, q=new Uint16Array(n)
+  for(let i=0;i<n;i++){
+    const z=bytes[i]|bytes[i+n]<<8
+    q[i]=foretell(q,i)+(z&1?-(z+1)/2:z/2)
+  }
+  return q.map(v=>v<<stepBits)
+}
+
 export async function loadProbes(){
   const response=await fetch(import.meta.env.BASE_URL+(roof?'roomlight1top.bin':level?'roomlight1.bin':'roomlight.bin'))
   if(!response.ok||!response.body)throw Error('Could not read the baked light')
-  const data=new Uint16Array(await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
+  const raw=await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+  const data=level&&!roof?unpackProbes(new Uint8Array(raw)):new Uint16Array(raw)
   if(data.length!==cells.x*cells.y*cells.z*24)throw Error('Could not read the baked light')
   const light=new T.Data3DTexture(data,cells.x*6,cells.y,cells.z)
   light.format=T.RGBAFormat
@@ -37,7 +63,7 @@ const tintTSL=(p:any)=>tints.reduce((c:any,[x0,x1,z0,z1,...rgb]:number[])=>
   select(p.x.greaterThan(x0).and(p.x.lessThan(x1)).and(p.z.greaterThan(z0)).and(p.z.lessThan(z1)),vec3(...rgb as [number,number,number]),c),vec3(...tint as [number,number,number]))
 // Blend across the middle of the map, where neither group's light reaches.
 export const flickerTSL=(p:any)=>{
-  if(level)return select(p.x.greaterThan(15.9).and(p.z.lessThan(-31.9)),flicker.y,flicker.x)
+  if(level)return select(p.x.greaterThan(15.9).and(p.x.lessThan(48)).and(p.z.lessThan(-31.9)).and(p.z.greaterThan(-48)),flicker.y,flicker.x)
   const x=smoothstep(-1.5,1.5,p.x)
   return mix(mix(flicker.x,flicker.y,x),mix(flicker.z,flicker.w,x),smoothstep(-1.5,1.5,p.z))
 }

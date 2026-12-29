@@ -1,9 +1,10 @@
 import * as T from 'three'
 import { box, paint, rod } from './parts'
 import { clad, solid } from './build'
-import { boarded, cast, courses, foliage, peeling, planks, plaster, ribbed, scorched, slabFloor, tinted } from './concrete'
+import { boarded, cast, courses, foliage, glazed, peeling, planks, plaster, ribbed, scorched, slabFloor, tinted } from './concrete'
 import { at } from './furniture'
-import { ceilingAt, cells, coats, columns, flight, furnishings, half, height, lamps, low, pits, ramps, stuffOf, twoFaced, walls, zoneAt, zones, type Stuff, type ZoneId } from './level1'
+import { ceilingAt, cells, coats, columns, core, flight, furnishings, height, lamps, low, pits, ramps, stuffOf, twoFaced, walls, zoneAt, zones, type Stuff, type ZoneId } from './level1'
+import { first, last, places } from './outer1'
 import type { Slab } from './layout'
 
 type Rect=[x0:number,x1:number,z0:number,z1:number]
@@ -14,14 +15,13 @@ const cut=(rects:Rect[],[a,b,c,d]:Rect)=>rects.flatMap(([x0,x1,z0,z1]):Rect[]=>{
   return ([[x0,l,z0,z1],[r,x1,z0,z1],[l,r,z0,n],[l,r,f,z1]] as Rect[]).filter(([p,q,s,t])=>q-p>.001&&t-s>.001)
 })
 // The rooms of a zone, put together to as few rectangles as rows allow.
-const N=half/2
 export const zoneRects=(id:ZoneId)=>{
   const out:Rect[]=[]
-  for(let j=0;j<N;j++)for(let i=0;i<N;i++){
+  for(let j=first;j<last;j++)for(let i=first;i<last;i++){
     if(zoneAt(i,j)!==id)continue
     let end=i
-    while(end<N&&zoneAt(end,j)===id)end++
-    const [x0,x1,z0]=[i,end,j].map(v=>v*4-half), above=out.find(r=>r[0]===x0&&r[1]===x1&&r[3]===z0)
+    while(end<last&&zoneAt(end,j)===id)end++
+    const [x0,x1,z0]=[i,end,j].map(v=>v*4-core), above=out.find(r=>r[0]===x0&&r[1]===x1&&r[3]===z0)
     above?above[3]+=4:out.push([x0,x1,z0,z0+4])
     i=end
   }
@@ -43,15 +43,29 @@ export function buildModel(){
   const stuff:Record<Stuff,T.Material>={
     concrete:tinted(base,0xb9bbb8),white,block:tinted(block,0xc9cac6),ribbed:tinted(sheets,0xd9dbd6),plaster:smooth,
     aquila:peeling(),tan:tinted(white,0xd6b99c),bay:tinted(smooth,0xf0eee8),legend:tinted(smooth,0x8a5a34),gothic:tinted(base,0xbab7a4),trails:white,
-    gild:tinted(smooth,0xf2f0ea),stores:tinted(smooth,0xc9c5ba),works:scorched(),garden:tinted(base,0x9aa08e),pipes:tinted(base,0xa39d92),lockers:tinted(smooth,0xb9c2be)
+    gild:tinted(smooth,0xf2f0ea),stores:tinted(smooth,0xc9c5ba),works:scorched(),garden:tinted(base,0x9aa08e),pipes:tinted(base,0xa39d92),lockers:tinted(smooth,0xb9c2be),
+    // The outer land: its four districts, and what the landmarks ask for.
+    yard:tinted(base,0xb4b9ba),frame:tinted(block,0xc2b9ac),quarter:tinted(smooth,0xe2cda4),drains:tinted(base,0x8d9489),
+    pale:tinted(smooth,0xdad8ce),brick:tinted(block,0xa8644a),sheet:tinted(sheets,0x9aa09c),dusk:tinted(base,0x6f7478),sky:tinted(smooth,0xa9c4cc),
+    tiles:tinted(glazed(),0xd6dcd6),frost:tinted(smooth,0xd2e2ea),soot:scorched(),rough:tinted(base,0x968c80),night:tinted(smooth,0x2a2f48)
   }
   const floors:Record<ZoneId,T.Material>={
     aquila:slick(0xd2d2cc),tan:slick(0xc9c0ca),bay:slick(0x7c8478),legend:tinted(planks(26,3.4),0xaa9d84),gothic:slick(0xbdb798),trails:slick(0xaeb3b4),
-    gild:slick(0xdcc6a8),stores:slick(0xc2ad8b),works:slick(0xd6cab8),garden:leaf,pipes:slick(0x9a948a),lockers:slick(0xd2d2cc)
+    gild:slick(0xdcc6a8),stores:slick(0xc2ad8b),works:slick(0xd6cab8),garden:leaf,pipes:slick(0x9a948a),lockers:slick(0xd2d2cc),
+    yard:slick(0xb9bfc0),frame:slick(0xc0b6a6),quarter:tinted(planks(26,3.4),0xb79a72),drains:slick(0x969c90)
   }
   const pine=planks(20,0), over:Record<ZoneId,T.Material>={
     aquila:tinted(base,0xa9aba8),tan:tinted(pine,0xf0d29c),bay:tinted(smooth,0xb9b8b0),legend:paint(0x14110f,.9,0,0,'stone'),gothic:stuff.gothic,trails:white,
-    gild:tinted(sheets,0x927a62),stores:tinted(sheets,0x6a6258),works:tinted(base,0x35363a),garden:tinted(base,0x7f8674),pipes:tinted(base,0x77766f),lockers:paint(0x55605f,.45,.3,0,'metal')
+    gild:tinted(sheets,0x927a62),stores:tinted(sheets,0x6a6258),works:tinted(base,0x35363a),garden:tinted(base,0x7f8674),pipes:tinted(base,0x77766f),lockers:paint(0x55605f,.45,.3,0,'metal'),
+    yard:tinted(base,0x9a9fa0),frame:tinted(sheets,0x8a7a68),quarter:tinted(pine,0xe6d0a8),drains:tinted(base,0x6f746c)
+  }
+  // The same for the landmarks, by the names they use.
+  const lookFloor:Record<string,T.Material>={
+    lawn:leaf,slab:slick(0xc4c6c2),worn:slick(0xb0a898),dark:slick(0x6c6e6e),boards:tinted(planks(22,2.2),0xb08a5e),sand:paint(0xcbbd98,.95,0,0,'stone'),
+    carpet:paint(0x5a2a38,.95,0,0,'cloth'),tilefloor:tinted(stuff.tiles as T.MeshStandardMaterial,0xc2c8c2),frost:slick(0xd6e6ee)
+  }
+  const lookOver:Record<string,T.Material>={
+    dusk:tinted(base,0x4a4d50),sheet:tinted(sheets,0x7d7a72),white,gothic:stuff.gothic,frost:stuff.frost,soot:tinted(base,0x35363a),night:stuff.night
   }
   for(const id of Object.keys(zones) as ZoneId[]){
     const h=zones[id].h
@@ -75,11 +89,19 @@ export function buildModel(){
       if(id==='trails')solid(root,over.bay,[x0,x1,height,height+.1,-19.01,z1],4,4)
     }
   }
+  for(const {scene,i,j,w,d,h} of places){
+    const x0=i*4-core, z0=j*4-core, x1=x0+w*4, z1=z0+d*4, [,floor,ceiling]=scene.look!
+    const shape=new T.Shape().moveTo(x0,-z0).lineTo(x1,-z0).lineTo(x1,-z1).lineTo(x0,-z1).lineTo(x0,-z0) as T.Shape
+    for(const {x,z,r} of pits)if(x>x0&&x<x1&&z>z0&&z<z1)shape.holes.push(new T.Path().absarc(x,-z,r,0,2*Math.PI) as T.Path)
+    const scale=floor==='lawn'||floor==='tilefloor'?2:4
+    clad(root,lookFloor[floor]??lookFloor.slab,new T.ExtrudeGeometry(shape,{depth:.1,bevelEnabled:false,curveSegments:40}).rotateX(-Math.PI/2).translate(0,-.1,0),scale,scale)
+    if(ceiling!=='none')solid(root,lookOver[ceiling],[x0,x1,h,Math.max(h,height)+.1,z0,z1],4,4)
+  }
   for(const [a,b,c,d] of voids)solid(root,over.aquila,[a,b,height,height+.1,c,d],4,4)
   // Where a beam or a fall of concrete breaks the ceilings, as in the pictures.
   const beam=(mat:T.Material,x0:number,x1:number,y0:number,z0:number,z1:number,y1=height)=>solid(root,mat,[x0,x1,y0,y1,z0,z1],4,4)
   for(const x of [-24,-8,8])beam(over.aquila,x-.16,x+.16,3.08,-15.9,-.1)
-  for(const z of [28,36,44])beam(over.pipes,-15.9,47.9,3.02,z-.2,z+.2)
+  for(const z of [28,36,44])beam(over.pipes,-15.9,z>40?79.9:47.9,3.02,z-.2,z+.2)
   for(const z of [32,41])beam(over.garden,-47.9,-16.1,3.35,z-.3,z+.3)
   for(const x of [-41,-32,-23])beam(over.garden,x-.3,x+.3,3.35,24.1,47.9)
   for(const z of [12,16,20])beam(over.bay,-15.9,-.1,2.98,z-.2,z+.2)
@@ -112,7 +134,7 @@ export function buildModel(){
   // Walls. The high ones are plaster below and ribbed sheet above in the storerooms.
   const upper=tinted(sheets,0xaaa9a2), cap=paint(0x8f8f8a,.85,0,0,'stone')
   const put=(kind:Stuff,s:Slab)=>{
-    const [x0,x1,y0,y1,z0,z1]=s, n=kind==='block'?2:4, split=3.6
+    const [x0,x1,y0,y1,z0,z1]=s, n=kind==='block'||kind==='brick'||kind==='tiles'||kind==='frame'?2:4, split=3.6
     if(kind==='stores'&&y1>split){
       if(y0<split)solid(root,stuff.stores,[x0,x1,y0,split,z0,z1],4,4)
       solid(root,upper,[x0,x1,Math.max(y0,split),y1,z0,z1],4,4)
@@ -143,7 +165,7 @@ export function buildModel(){
 
   // The two lined cells: bare brick, and rubber.
   cells.forEach(({i,j,a,b},n)=>{
-    const x=i*4+2-half, z=j*4+2-half, skin=.02, brick=tinted(block,0xb06a50)
+    const x=i*4+2-core, z=j*4+2-core, skin=.02, brick=tinted(block,0xb06a50)
     const mat=n?paint(0x5c6a66,.95,0,0,'plastic'):brick
     for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]){
       if(a-i===dx&&b-j===dz)continue
@@ -190,22 +212,19 @@ export function buildModel(){
     }
   }
 
-  // Beyond the garden: a bright haze over leaves, and the sky in the broken slabs.
-  const sky=(g:T.BufferGeometry,shade:(x:number,y:number)=>number[],power:number)=>{
-    const p=g.attributes.position, colors=new Float32Array(p.count*3)
-    for(let i=0;i<p.count;i++)colors.set(shade(p.getX(i),p.getY(i)),i*3)
-    g.setAttribute('color',new T.BufferAttribute(colors,3))
-    const mat=new T.MeshStandardMaterial({vertexColors:true,emissive:0xffffff,emissiveIntensity:power})
-    mat.userData.finish='sky'
-    root.add(new T.Mesh(g,mat))
+  // The sky over the courtyard and in the broken slabs of the garden: bright haze
+  // round the sun, blue further off, and thin cloud drifting nowhere.
+  const sky=new T.PlaneGeometry(84,92,168,184).rotateX(Math.PI/2).translate(-24,15.2,52), at0=sky.attributes.position, colors=new Float32Array(at0.count*3)
+  for(let i=0;i<at0.count;i++){
+    const x=at0.getX(i), z=at0.getZ(i), sun=Math.exp(-Math.hypot(x+10,z-92)/34)
+    const wisp=Math.max(0,Math.sin(x*.17+z*.09+1.3*Math.sin(z*.13))*Math.sin(z*.21-x*.06+Math.sin(x*.19))+.35*Math.sin(x*.53+z*.47)*Math.sin(z*.61))
+    const c=Math.min(1,wisp*.8+sun*.55)
+    colors.set([[.34,1],[.56,.98],[.9,.9]].map(([a,b])=>(a+(b-a)*c)*(1+sun*1.1)),i*3)
   }
-  sky(new T.PlaneGeometry(76,18,152,36).rotateY(Math.PI).translate(-32,8,61),(x,y)=>{
-    // A wall the colour of sand, with leaves at its foot, and haze over it.
-    const q=Math.min(1,Math.max(0,(y-.7-.5*Math.sin(x*.7)*Math.sin(x*.23+1)-.25*Math.sin(x*2.3))/.7)), h=Math.min(1,Math.max(0,(y-3.4)/1.2)), v=.86+.14*Math.sin(x*.41)
-    return [[.12,.72,1],[.2,.5,.95],[.03,.24,.72]].map(([a,b,c])=>(a+(b-a)*q)*(1-h)*v+c*h)
-  },2.4)
-  sky(new T.PlaneGeometry(76,42).rotateX(Math.PI/2).translate(-32,14,41),()=>[.92,.98,.86],16)
-  solid(root,leaf,[-60,-4,-.1,0,half,61],2,2)
+  sky.setAttribute('color',new T.BufferAttribute(colors,3))
+  const air=new T.MeshStandardMaterial({vertexColors:true,emissive:0xffffff,emissiveIntensity:1.7})
+  air.userData.finish='sky'
+  root.add(new T.Mesh(sky,air))
   root.add(furnishings)
   return root
 }

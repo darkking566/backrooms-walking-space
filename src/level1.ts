@@ -10,15 +10,19 @@ import { firstStorey, fromTop, lastStorey } from './level'
 import { waterAt, wetSheet } from './wet'
 import type { Mover, Passage, SoundKind } from './kit'
 import type { Slab } from './layout'
+import { districtAt, edges, entries, gates, isPlain, mains, old, places as around, placeAt, type District, type Way } from './outer1'
+import { plots } from './plot'
+import { dress } from './between1'
 export * from './none'
 
 // Level 1: sections of concrete halls, each after its own picture in the wiki,
 // white corridors between them, and the passage where pipes and gauges grow
 // denser until it is Level 2. Rooms of 4 m are counted from the north-west
-// corner. src/model1.ts gives it its surfaces.
-export const height=4, half=48, low=2.6, tall=8
-const cell=4, N=half*2/cell, thick=.1, {PI}=Math
-const line=(i:number)=>i*cell-half, mid=(i:number)=>line(i)+cell/2
+// corner of these. All round them lies the land of src/outer1.ts, eight rooms wide.
+// src/model1.ts gives it its surfaces.
+export const height=4, half=80, core=48, low=2.6, tall=8
+const cell=4, thick=.1, {PI}=Math
+const line=(i:number)=>i*cell-core, mid=(i:number)=>line(i)+cell/2
 const rand=random(1001)
 
 type Area=[i0:number,j0:number,i1:number,j1:number]
@@ -32,15 +36,18 @@ const areaAt=(i:number,j:number)=>(Object.keys(areas) as AreaId[]).find(id=>with
 // Where the lockers stand. The round-lit corridor is the last row of the maze.
 const lockerArea:Area=[19,13,24,18], hallRow=7
 // The parts that look alike, with their ceilings. The great hall has three.
-export type ZoneId=AreaId|'tan'|'bay'|'lockers'
+export type ZoneId=AreaId|'tan'|'bay'|'lockers'|District
 export const zones:Record<ZoneId,{area:Area,h:number}>={
   tan:{area:[0,8,4,18],h:3.2},bay:{area:[8,14,12,18],h:3.3},lockers:{area:lockerArea,h:3},
   legend:{area:areas.legend,h:3.4},stores:{area:areas.stores,h:6.4},gothic:{area:areas.gothic,h:3.2},trails:{area:areas.trails,h:low},gild:{area:areas.gild,h:tall},
-  aquila:{area:areas.aquila,h:3.2},works:{area:areas.works,h:height},garden:{area:areas.garden,h:height},pipes:{area:areas.pipes,h:3.3}
+  aquila:{area:areas.aquila,h:3.2},works:{area:areas.works,h:height},garden:{area:areas.garden,h:height},pipes:{area:areas.pipes,h:3.3},
+  yard:{area:[-8,-8,32,0],h:3.4},quarter:{area:[-8,0,0,32],h:3.1},frame:{area:[24,0,32,32],h:height},drains:{area:[0,24,24,32],h:3.3}
 }
-export const zoneAt=(i:number,j:number)=>(Object.keys(zones) as ZoneId[]).find(id=>within(zones[id].area,i,j))
+// None where a landmark of the outer land stands.
+export const zoneAt=(i:number,j:number):ZoneId|undefined=>within([0,0,old,old],i,j)?(Object.keys(zones) as ZoneId[]).find(id=>within(zones[id].area,i,j))
+  :within(mains as Area,i,j)?'pipes':isPlain(i,j)?districtAt(i,j):undefined
 // The failing lamps are not of one colour.
-export const tints=([['gothic',1.13,1,.5],['legend',1.1,1,.74],['gild',1.06,1,.88],['stores',1.04,1,.9],['bay',1.05,1,.86],['tan',1.04,1,.92],['garden',1.02,1,.72]] as [ZoneId,number,number,number][])
+export const tints=([['gothic',1.13,1,.5],['legend',1.1,1,.74],['gild',1.06,1,.88],['stores',1.04,1,.9],['bay',1.05,1,.86],['tan',1.04,1,.92],['garden',1.02,1,.72],['quarter',1.06,1,.8],['yard',.98,1,.98]] as [ZoneId,number,number,number][])
   .map(([id,...rgb])=>{const [a,b,c,d]=zones[id].area;return [line(a),line(c),line(b),line(d),...rgb]})
 // What is named on walking in. The smaller ones lie inside the others and come first.
 const place=(id:string,area:Area,zh:string,en:string,h=height)=>({scene:{id,zh,en},area,h})
@@ -63,9 +70,15 @@ export const places=[
   place('aquila',areas.aquila,'天鷹段','Aquila Section'),
   place('works',areas.works,'銜尾段','Ouroboros Section'),
   place('garden',areas.garden,'花園段','Garden Section'),
-  place('pipes',areas.pipes,'管道惡夢','The Pipe Nightmare')
+  place('pipes',areas.pipes,'管道惡夢','The Pipe Nightmare'),
+  ...around.map(({scene,i,j,w,d,h})=>({scene,area:[i,j,i+w,j+d] as Area,h})),
+  place('mains',mains as Area,'最後一段管道','The Last of the Pipes'),
+  place('yard',zones.yard.area,'車廠段','The Yard'),
+  place('quarter',zones.quarter.area,'住下來的人','Where People Stayed'),
+  place('frame',zones.frame.area,'永遠的工地','The Endless Site'),
+  place('drains',zones.drains.area,'排水層','The Drains')
 ]
-const bin=(v:number)=>Math.floor((v+half)/cell)
+const bin=(v:number)=>Math.floor((v+core)/cell)
 // The ramps do not fill whole rooms, so they are told by their own outline.
 export const sceneAt=(x:number,z:number)=>{
   const r=rampAt(x,z)
@@ -73,7 +86,7 @@ export const sceneAt=(x:number,z:number)=>{
 }
 export const ceilingAt=(x:number,z:number)=>{
   const id=zoneAt(bin(x),bin(z))
-  return rampAt(x,z)||id==='trails'&&bin(z)===hallRow?height:id?zones[id].h:height
+  return rampAt(x,z)||id==='trails'&&bin(z)===hallRow?height:id?zones[id].h:placeAt(bin(x),bin(z))?.h??height
 }
 
 // The ramps between storeys, 12 m long, with lanes 2.5 m wide side by side: the
@@ -87,7 +100,7 @@ export const flight=4/3
 export const rampAt=(x:number,z:number,margin=0)=>ramps.find(r=>x>r.x-margin&&x<r.x+12+margin&&z>r.z-margin&&z<r.z+r.wide+margin)
 export const groundAt=(x:number,z:number)=>{
   const r=rampAt(x,z)
-  if(!r)return 0
+  if(!r)return outer.groundAt(x,z)
   const lz=z-r.z, up=flight*T.MathUtils.clamp((x-r.x-2)/8,0,1)
   return (lz<2.5?up:lz<5?2*flight-up:2*flight+up)-(r.up?0:4)
 }
@@ -133,7 +146,12 @@ export const spawn=fromTop?{x:upward.x+11,z:upward.z+1.1,yaw:PI/2,pitch:-.1}:{x:
 export const exit={x:half-thick,z:44,nx:-1,nz:0}
 
 // ---- Walls. They lie on whole and half metres, midway between light probes.
-export type Stuff='concrete'|'white'|'block'|'ribbed'|'plaster'|ZoneId
+export type Stuff='concrete'|'white'|'block'|'ribbed'|'plaster'|'pale'|'brick'|'sheet'|'dusk'|'sky'|'tiles'|'frost'|'soot'|'rough'|'night'|ZoneId
+// What a side of a wall is made of, by the room it faces.
+const skinAt=(i:number,j:number):Stuff|undefined=>{
+  const look=placeAt(i,j)?.scene.look?.[0]
+  return zoneAt(i,j)??(look==='none'?'concrete':look as Stuff|undefined)
+}
 export const walls:Slab[]=[], stuffOf=new Map<Slab,Stuff>()
 // Between two sections each side has the look of its own: the stuff towards the
 // lower and towards the higher coordinates.
@@ -160,15 +178,17 @@ const put=(axis:Axis,l:number,k:number,a:number,b:number,stuff:Stuff,y0=0,y1=hei
 
 // Ways from one section to the next, by grid line and room along it. Gates are
 // 3 m wide; the doors lead into the corridors and have a green light over them.
-type Way={axis:Axis,l:number,k:number,door?:boolean}
 export const ways:Way[]=[
   {axis:'h',l:8,k:5},{axis:'h',l:8,k:7},{axis:'h',l:8,k:18},{axis:'h',l:8,k:21},{axis:'v',l:16,k:10},{axis:'v',l:16,k:17},{axis:'v',l:12,k:17},
   {axis:'h',l:4,k:17},{axis:'h',l:4,k:19},
   {axis:'h',l:18,k:4},{axis:'h',l:18,k:6},{axis:'h',l:18,k:9},{axis:'h',l:20,k:23},{axis:'h',l:22,k:8},
-  {axis:'v',l:8,k:3,door:true},{axis:'v',l:16,k:4,door:true},{axis:'h',l:8,k:9,door:true},{axis:'h',l:8,k:14,door:true}
+  {axis:'v',l:8,k:3,door:true},{axis:'v',l:16,k:4,door:true},{axis:'h',l:8,k:9,door:true},{axis:'h',l:8,k:14,door:true},
+  ...gates
 ]
 const wayAt=(axis:Axis,l:number,k:number)=>ways.find(w=>w.axis===axis&&w.l===l&&w.k===k)
-for(let l=0;l<=N;l++)for(let k=0;k<N;k++)for(const axis of ['v','h'] as Axis[]){
+for(let l=0;l<=old;l++)for(let k=0;k<old;k++)for(const axis of ['v','h'] as Axis[]){
+  // The pipes go on to the outer wall.
+  if(axis==='v'&&l===old&&k>=mains[1])continue
   const [i0,j0,i1,j1]=axis==='v'?[l-1,k,l,k]:[k,l-1,k,l], a=areaAt(i0,j0), b=areaAt(i1,j1)
   // The passage to Level 2 turns twice.
   const turn=a==='pipes'&&axis==='h'&&(l===20||l===22)
@@ -177,12 +197,13 @@ for(let l=0;l<=N;l++)for(let k=0;k<N;k++)for(const axis of ['v','h'] as Axis[]){
   if(a==='garden'&&!b&&axis==='h'){
     put(axis,l,k,-thick,.5,'garden')
     put(axis,l,k,3.5,cell+thick,'garden')
-    put(axis,l,k,.5,3.5,'garden',0,.4)
     put(axis,l,k,.5,3.5,'garden',3.5)
-    block(mid(k),half-.05,3,.1,4)
+    if(wayAt(axis,l,k))continue
+    put(axis,l,k,.5,3.5,'garden',0,.4)
+    block(mid(k),core-.05,3,.1,4)
     continue
   }
-  const za=zoneAt(i0,j0), zb=zoneAt(i1,j1), high=[za,zb].some(id=>id&&zones[id].h>height)?tall:height
+  const za=skinAt(i0,j0), zb=skinAt(i1,j1), high=[zoneAt(i0,j0),zoneAt(i1,j1)].some(id=>id&&zones[id].h>height)?tall:height
   const add=(from:number,to:number,y0=0)=>twoFaced.set(put(axis,l,k,from,to,'concrete',y0,high),[axis,za??zb!,zb??za!])
   const way=wayAt(axis,l,k)
   if(!way){add(-thick,cell+thick);continue}
@@ -190,6 +211,20 @@ for(let l=0;l<=N;l++)for(let k=0;k<N;k++)for(const axis of ['v','h'] as Axis[]){
   add(-thick,from)
   add(to,cell+thick)
   add(from,to,top)
+}
+// The rooms of the outer land, each to the next in the manner of its district.
+for(const {axis,l,k,edge} of edges.values()){
+  const [i0,j0,i1,j1]=axis==='v'?[l-1,k,l,k]:[k,l-1,k,l], a=skinAt(i0,j0), b=skinAt(i1,j1), side=(l*7+k*3)%2
+  const add=(from:number,to:number,y0=0,y1=height)=>twoFaced.set(put(axis,l,k,from,to,'concrete',y0,y1),[axis,a??b!,b??a!])
+  if(edge==='wall')add(-thick,cell+thick)
+  else if(edge==='stub')side?add(-thick,1.5):add(2.5,cell+thick)
+  else if(edge==='low')add(1,3,0,[.6,1,1.4][(l*l+k*k)%3])
+  else{
+    const [from,to,top]=edge==='door'?[1.25,2.75,2.15]:[.5,3.5,3]
+    add(-thick,from)
+    add(to,cell+thick)
+    add(from,to,top)
+  }
 }
 
 // The corridors: a maze two metres wide between two metres of concrete, with a
@@ -350,6 +385,9 @@ for(const [x,z] of [[20,-29.6],[25,-27.6],[30,-30],[20,-25.4],[25.4,-24.4],[30.4
 for(let i=16;i<24;i++)for(let j=8;j<18;j++)if(!within(lockerArea,i,j)&&(i+j)%2)lamp('hang',mid(i),mid(j),3.5,{power:1.35,on:rand()<.86,turn:rand()<.5?PI/2:0})
 for(const x of [-45,-37,-28,-19])lamp('batten',x,25.6,3.9,{on:rand()<.6})
 for(let x=2;x<46;x+=4)for(const [z,share] of [[28,.3],[36,.62],[44,.5]])lamp('hang',z>28?x:x+2,z,3.05,{on:rand()<share*(1-(z>40?x/70:0))})
+for(let x=50;x<78;x+=6)lamp('hang',x,44,3.05,{tone:'warm',power:1.5,turn:x%4?0:PI/2})
+// One by each way down to the drains, so that they can be found.
+for(const x of [10,30])lamp('batten',x,46.6,3.05,{steady:true,power:1.3,tone:'cold'})
 // Something always burns at the near end of the darkest stretch.
 lamp('hang',1.4,27.2,3.05,{steady:true,power:2.8,turn:PI/2})
 // And one behind the first beam, that only shows the next pillars.
@@ -375,15 +413,30 @@ export const movers:Mover[]=[]
 export const furnishings=new T.Group()
 // Puddles that are none. Each lies by a wall, off every way through.
 export const pits=[{x:-17,z:22.6,r:.95},{x:-46.6,z:-24,r:.9},{x:46.6,z:-18.2,r:.95},{x:17.5,z:14.5,r:1}]
+// The landmarks of the outer land, and what the walker meets in them. Halls share
+// the line of a wall above their neighbours' ceilings, so each builds its own half.
+const outer=plots({
+  thick,height,walls,pits,block,
+  gap:scene=>scene.arch?[1.5,3]:[.75,2.15],
+  wall(p,x0,x1,z0,z1,y0,y1){
+    const look=p.scene.look?.[0], own=y0===height, a=p.x-p.w*2, b=p.x+p.w*2, c=p.z-p.d*2, d=p.z+p.d*2
+    wall(own?Math.max(x0,a):x0,own?Math.min(x1,b):x1,own?Math.max(z0,c):z0,own?Math.min(z1,d):z1,look==='none'?'concrete':look as Stuff,y0,y1)
+  },
+  lamp(p,x,z,{kind='hang',y=Math.min(p.h-.9,3.1),turn=0,...o}){lamp(kind,x,z,y,{...o,turn:turn+p.quarter*PI/2})},
+  light(){}
+})
+export const {steep,hazardAt}=outer
 export const pitAt=(x:number,z:number,margin=0)=>pits.find(p=>Math.hypot(x-p.x,z-p.z)<p.r-.1+margin)
 
 // Where water stands: all over the great hall, with the tyres that went through
 // it, and in a few spots elsewhere. Never in the corridors.
 const deeper=[[12.6,-1.2,1.2],[-33.5,-20,1.3],[-43,-30,1.1],[20,-12,1.6],[36,4,1.3],[4,27,.9],[27,29.5,.7],[12,35.5,1],[-4,44.5,.8],[24,43.5,1.1],[-10,29,1.2]]
+// How polished the floors of the landmarks are.
+const shine:Record<string,number>={tilefloor:.5,slab:.14,dark:.22,frost:.4}
 export const wetness=wetSheet(half,(x,z)=>{
   const zone=zoneAt(bin(x),bin(z))
-  if(rampAt(x,z,.2)||zone==='trails')return 0
-  let s=0
+  if(rampAt(x,z,.2)||zone==='trails'||!zone||zone==='quarter')return 0
+  let s=zone==='drains'?.42:zone==='yard'?.36:zone==='frame'?.24:0
   for(const [a,b,r] of deeper)s=Math.max(s,.78-.45*Math.hypot(x-a,z-b)/r)
   // Less of it where the drive is worn, more along the pillars.
   if(zone==='aquila')s=Math.max(s,.46+.13*Math.cos((z+8)*PI/4)-(z>-6.4&&z<-1?.09:0))
@@ -393,9 +446,9 @@ export const wetness=wetSheet(half,(x,z)=>{
   return Math.min(...[-.95,.75].map(o=>Math.abs(z-bend-o)*4.4),...[-.6,.9].map(o=>Math.abs(z+2.2-.35*(x+31)-o)*4.8))
 },(x,z)=>{
   const zone=zoneAt(bin(x),bin(z))
-  return zone==='bay'?.5:zone==='tan'?.2:zone==='trails'&&bin(z)===hallRow?.1:zone==='stores'||zone==='lockers'?.1:zone==='pipes'?.12:0
+  return zone==='bay'?.5:zone==='tan'?.2:zone==='trails'&&bin(z)===hallRow?.1:zone==='stores'||zone==='lockers'?.1:zone==='pipes'?.12:zone==='quarter'?.15:placeAt(bin(x),bin(z))?shine[placeAt(bin(x),bin(z))!.scene.look?.[1]??'']??0:0
 })
-export const inWater=(x:number,z:number)=>waterAt(wetness,half,x,z)
+export const inWater=(x:number,z:number)=>waterAt(wetness,half,x,z)||outer.inPool(x,z)
 
 // ---- Furnishing.
 const g=furnishings
@@ -502,8 +555,8 @@ duct(g,[[-36.4,2.86,2],[-36.4,2.3,2.05],[-36.6,2.3,7]],.09,0x141516)
 for(let z=-2.6;z<14;z+=2.6)mark(-47.8,z,-42.9,z)
 mark(-36,-3,-36,14)
 mark(-33.2,-3,-33.2,14)
-set(-45.35,3.9,PI/2,p=>{sedan(p,()=>-2.5)},4.6,2,1.4)
-set(-45.35,9.1,PI/2,p=>{sedan(p,()=>-2.5,0x23405e)},4.6,2,1.4)
+set(-45.05,3.9,PI/2,p=>{sedan(p,()=>-2.5)},4.6,2,1.4)
+set(-45.05,9.1,PI/2,p=>{sedan(p,()=>-2.5,0x23405e)},4.6,2,1.4)
 // Two came out of a wall, or never got all the way in: white in the bay, and
 // black at the end of the nave, where an altar would be.
 const stuck=(x:number,z:number,turn:number,back:number,color:number)=>{
@@ -634,7 +687,7 @@ note(-27.2,1.5,23.89,PI,['我走到底了。\n這裡從來沒有門。','I follo
     gullet(at(g,x,z),r)
     sounds.push({kind:'gurgle',x,z})
     // On the wall it lies by, and on the floor all round.
-    const near=[[-half+thick,z,PI/2],[half-thick,z,-PI/2],[16+thick,z,PI/2],[x,24-thick,PI]].reduce((a,b)=>Math.hypot(a[0]-x,a[1]-z)<Math.hypot(b[0]-x,b[1]-z)?a:b)
+    const near=[[-core+thick,z,PI/2],[core-thick,z,-PI/2],[16+thick,z,PI/2],[x,24-thick,PI]].reduce((a,b)=>Math.hypot(a[0]-x,a[1]-z)<Math.hypot(b[0]-x,b[1]-z)?a:b)
     cracks(at(g,near[0],near[1],near[2],.9),2.4,own,0,9)
     const round=at(g,x,z,0,.001)
     round.rotation.x=-PI/2
@@ -646,7 +699,7 @@ note(-27.2,1.5,23.89,PI,['我走到底了。\n這裡從來沒有門。','I follo
     const s=own()<.5?-1:1
     rebar(at(g,x+s*.601,z+(own()-.5)*.5,s*PI/2,1.2+own()),own)
   }
-  for(const [x,z,turn] of [[-20,23.89,PI],[15.89,1,-PI/2],[16.11,10.5,PI/2],[47.89,-3,-PI/2],[21.5,-15.89,0],[-47.89,-20,PI/2],[-15.89,40,PI/2],[-6,24.11,0],[-10,-15.89,0]])
+  for(const [x,z,turn] of [[-20,23.89,PI],[15.89,1,-PI/2],[16.11,10.5,PI/2],[47.89,-5,-PI/2],[21.5,-15.89,0],[-47.89,-20,PI/2],[-15.89,40,PI/2],[-6,24.11,0],[-10,-15.89,0]])
     rebar(at(g,x,z,turn,.5+1.6*own()),own,4+Math.floor(own()*4))
 }
 
@@ -715,9 +768,8 @@ for(const [x,z] of [[17,-26.9],[17,-25.6],[18.4,-26.6],[33.7,-17.1],[43.9,-17],[
 note(16.12,1.5,-23.6,PI/2,['杏仁水 2 瓶\n換一雙乾襪子','Two almond waters\nfor one pair of dry socks'])
 
 // ---- The storerooms: twice as high, hot, and empty but for one truck.
-for(const x of [33,37.4])rollDoor(at(g,x,thick-half),2.4,2.8)
+for(const x of [33,37.4])rollDoor(at(g,x,thick-core),2.4,2.8)
 for(const x of [26,34.8,39.2,43.6])rollDoor(at(g,x,-32.1,PI),3,3.4)
-shutter(at(g,41.8,thick-half),2.4,2.8,.55)
 set(18.6,-32.5,PI,p=>truck(p))
 block(18.6,-35.3,2.4,5.6,2.8)
 note(19.68,1.5,-34.4,PI/2,['鑰匙在裡面，油是滿的。\n它就是不走。','Keys inside, tank full.\nIt will not go.'],.4,.26)
@@ -832,7 +884,6 @@ note(16.11,1.5,-1.2,PI/2,['那些工人\n不會理你。\n不要站在他們砌�
   }
   for(const [x,y,z,turn,w,h] of [[47.87,1.9,-13,-PI/2,2.2,1.3],[47.87,1.7,-6.2,-PI/2,1.4,1.1],[39.47,1.5,-8,-PI/2,.7,2.2],[23.47,1.6,0,-PI/2,.8,1.9],[24,1.7,-.53,PI,.6,1.7],[40,1.8,-.53,PI,.8,1.5],[33.4,2.1,-11.88,0,1.9,.9],[34.9,1.5,-11.88,0,1,1.7],[29.6,2.5,-11.88,0,.9,.7]])box(at(g,x,z,turn),paint(0xb08a3c,.8,0,0,'wood'),0,y,.02,w,h,.02)
   for(const [z,color] of [[-14,0xc9c7bb],[.6,0xc3b96a],[-1.6,0xc3b96a]])doubleDoor(at(g,16.11,z,PI/2),color,1.8,2.15,0x8f8a6a)
-  singleDoor(at(g,47.88,-1.6,-PI/2),0xd2d0c2)
   // Tubes that hang by their wires and still burn.
   for(const [a,b,sag] of [[[29,3.6,-6],[34.5,3.7,-3.4],.7],[[41,3.6,-3],[46,3.7,-6.4],.8],[[20,3.7,-9.5],[22.6,3.6,-6],.5]] as [[number,number,number],[number,number,number],number][]){
     const p=[0,.25,.5,.75,1].map(q=>[a[0]+(b[0]-a[0])*q,a[1]+(b[1]-a[1])*q-sag*4*q*(1-q),a[2]+(b[2]-a[2])*q] as [number,number,number])
@@ -996,7 +1047,7 @@ for(const x of [-4,5])box(g,dark(),x,3.985,-18.3,.5,.02,.24)
   }
 }
 // Sockets along the walls of the halls. Most of them work.
-for(const [x,z,turn] of [[-47.9,-1.4,PI/2],[-44,-15.9,0],[-14,-15.9,0],[-6,-15.9,0],[6,-15.9,0],[-31,23.9,PI],[-1,23.9,PI],[15.9,-12,-PI/2],[16.1,-20,PI/2],[24,-16.1,PI],[41.5,-16.1,PI],[30,-15.9,0],[-47.9,-30,PI/2],[27.9,8,-PI/2],[-16.1,-26,-PI/2]])socket(at(g,x,z,turn))
+for(const [x,z,turn] of [[-47.9,-6.4,PI/2],[-44,-15.9,0],[-14,-15.9,0],[-6,-15.9,0],[6,-15.9,0],[-31,23.9,PI],[-1,23.9,PI],[15.9,-12,-PI/2],[16.1,-20,PI/2],[24,-16.1,PI],[41.5,-16.1,PI],[30,-15.9,0],[-47.9,-30,PI/2],[27.9,8,-PI/2],[-16.1,-26,-PI/2]])socket(at(g,x,z,turn))
 // Where people live, a cloth with their sign says so, and two bottles for whoever passes.
 for(const [x,y,z,turn,color] of [[-23.39,1.5,-8,PI/2,'#2a4a7a'],[-15.89,1.6,-24.5,PI/2,'#7a2a22'],[16.12,1.6,-14.6,PI/2,'#7a5a1e'],[31.88,1.6,-31,-PI/2,'#2a6a4a'],[-6,1.6,24.12,0,'#5a2a6a']] as const)landmark(at(g,x,z,turn),y,color)
 // In the first dead ends: a cell of bare brick, and one lined with rubber.
@@ -1024,35 +1075,37 @@ function pipe(points:[number,number,number][],r:number,mat:T.Material,hung=false
   }
 }
 ;[[-47.8,-1,.09],[-47.8,-.55,.13],[-32,-.1,.07],[-24,.3,.11],[-16,.75,.15]].forEach(([from,o,r],i)=>
-  pipe([[from,2.86,2+o],[-10-o,2.86,2+o],[-10-o,2.86,28+o],[46-o,2.86,28+o],[46-o,2.86,36-o],[-14-o,2.86,36-o],[-14-o,2.86,44+o],[47.8,2.86,44+o]],r,metals[i],true))
+  pipe([[from,2.86,2+o],[-10-o,2.86,2+o],[-10-o,2.86,28+o],[46-o,2.86,28+o],[46-o,2.86,36-o],[-14-o,2.86,36-o],[-14-o,2.86,44+o],[79.8,2.86,44+o]],r,metals[i],true))
 // Along the walls of the passage: more on each leg, on brackets.
 const wallPipes=(z:number,into:number,x0:number,x1:number,count:number)=>{
   for(let i=0;i<count;i++)pipe([[x0,.35+i*.42,z+into*(.2+.06*(i%2))],[x1,.35+i*.42,z+into*(.2+.06*(i%2))]],[.12,.07,.1,.06,.14,.08,.05][i],metals[(i*2+count)%5])
 }
+// Along the last wall, broken off at the two ways to the drains.
+const lastWall=[[-15.8,8],[12,28],[32,79.8]]
 wallPipes(24.1,1,0,44,2)
 wallPipes(32.1,1,-11,43,4)
 wallPipes(39.9,-1,-11,43,3)
-wallPipes(40.1,1,-11,47.8,7)
-wallPipes(47.9,-1,-15.8,47.8,6)
+wallPipes(40.1,1,-11,79.8,7)
+for(const [a,b] of lastWall)wallPipes(47.9,-1,a,b,6)
 block(22,24.3,44,.5)
 block(16,32.3,54,.5)
 block(16,39.7,54,.5)
-block(18.4,40.3,58.8,.5)
-block(16,47.7,63.8,.5)
+block(34.4,40.3,90.8,.5)
+for(const [a,b] of lastWall)block((a+b)/2,47.7,b-a,.5)
 for(let x=6;x<44;x+=11)gauge(at(g,x,24.1,0,1.7),x)
 for(let x=-8;x<43;x+=5.5){
   gauge(at(g,x,32.2,0,2.25),x*.7)
   if(x%2)valve(at(g,x+2,39.72,PI,1.2))
 }
-for(let x=-9;x<47;x+=2.4){
-  gauge(at(g,x,47.55,PI,1.9+.5*Math.sin(x)),Math.min(2.2,x*.05+.4*Math.sin(x*3)),.09+.05*rand())
+for(let x=-9;x<79;x+=2.4){
+  if(lastWall.some(([a,b])=>x>a&&x<b))gauge(at(g,x,47.55,PI,1.9+.5*Math.sin(x)),Math.min(2.2,x*.05+.4*Math.sin(x*3)),.09+.05*rand())
   if(rand()<.5)valve(at(g,x+1.1,40.42,0,.8+rand()),.13)
 }
 ;[[6,0x5d6b52],[20,0x7a4a30],[34,0x5a6266]].forEach(([x,color],i)=>set(x,i%2?33.6:38.4,i%2?0:PI,p=>boiler(p,color),3.3,1.4,1.7))
-;[[0,0x7a4a30],[16,0x5a6266],[31,0x7a4a30]].forEach(([x,color],i)=>set(x,i%2?41.6:46.3,i%2?0:PI,p=>boiler(p,color),3.3,1.4,1.7))
+;[[0,0x7a4a30],[16,0x5a6266],[24,0x7a4a30]].forEach(([x,color],i)=>set(x,i%2?41.6:46.3,i%2?0:PI,p=>boiler(p,color),3.3,1.4,1.7))
 for(const [x,z] of deeper)sounds.push({kind:'drip',x,z})
 // It gets warm towards the end.
-for(let x=-8;x<44;x+=9){
+for(let x=-8;x<79;x+=9){
   const p=at(g,x,47.86,PI,3)
   box(p,dark(),0,0,.05,.3,.2,.1)
   box(p,paint(0xff8a3c,.4,0,14),0,0,.12,.24,.14,.06)
@@ -1106,7 +1159,28 @@ for(const [x,z] of [[-14,-6.6],[-27,-14.4],[-34,7],[-26,19.5],[-17.4,10.4],[4,10
 
 // Where the dark figures are seen: at the works, and among the plants.
 export const haunts:{x:number,z:number}[]=[]
-for(let i=0;i<N;i++)for(let j=0;j<N;j++)if((within(areas.works,i,j)&&!within(lockerArea,i,j)||within(areas.garden,i,j))&&free(mid(i),mid(j),.4))haunts.push({x:mid(i),z:mid(j)})
+for(let i=0;i<old;i++)for(let j=0;j<old;j++)if((within(areas.works,i,j)&&!within(lockerArea,i,j)||within(areas.garden,i,j))&&free(mid(i),mid(j),.4))haunts.push({x:mid(i),z:mid(j)})
+
+// ---- The outer land: its landmarks, and the rooms between them.
+for(const p of around){
+  const first=pits.length
+  outer.furnish(p)
+  // The great shaft has walls of its own.
+  if(p.scene.id!=='storeys'&&p.scene.id!=='loosefloor')for(const {x,z,r} of pits.slice(first))gullet(at(g,x,z),r)
+}
+g.add(outer.furnishings)
+sounds.push(...outer.sounds)
+movers.push(...outer.movers)
+dress({g,lamp,sounds,line,mid,pitAt})
+// Over each way in, what lies behind it.
+for(const {way:{axis,l,k},p} of entries.values()){
+  const x=axis==='v'?line(l):mid(k), z=axis==='v'?mid(k):line(l), out=axis==='v'?Math.sign(x-p.x):Math.sign(z-p.z)
+  const q=axis==='v'?at(g,x+out*thick,z,out*PI/2):at(g,x,z+out*thick,out>0?0:PI), high=p.scene.arch
+  sign(q,[p.scene.zh,p.scene.en],high?2.2:1.35,.3,0,high?3.19:2.36,.02,high?{bg:'#1d3f4a',fg:'#f0ead2'}:{bg:'#c8c2ae',fg:'#26241f'})
+  const trim=paint(high?0xb59a3c:0x59605c,.55,.3), [w,h]=high?[3,3]:[1.5,2.15]
+  for(const s of [-1,1])box(q,trim,s*(w/2+.04),h/2,.02,.1,h,.06)
+  box(q,trim,0,h+.02,.02,w+.18,.06,.06)
+}
 
 // Things to pick up, as in src/layout.ts.
 export const finds=[

@@ -4,13 +4,16 @@ import { failing, quarter } from './flicker'
 import { grand } from './grand'
 import { rooms } from './rooms'
 import { nooks } from './nooks'
+import { wonders } from './wonders'
+import { oddments } from './oddments'
 import { scraps } from './scraps'
-import type { Kit, Mover, Passage, Scene, Side, SoundKind } from './kit'
+import { doorsOf, plots, turnTo, type Place } from './plot'
+import type { Passage, Scene, Side } from './kit'
 
 // One seeded floor of rooms. Walls lie on whole and half metres, midway
 // between light probes, so baked light doesn't leak through them.
 // The old core reaches 36 m from the middle. The land around it holds the
-// landmarks of grand.ts, rooms.ts and nooks.ts, with more maze between them.
+// landmarks of grand.ts, rooms.ts, nooks.ts, wonders.ts and oddments.ts, with more maze between them.
 export const height=2.75, half=80
 const cell=4, core=36, n=core*2/cell, N=half*2/cell, shift=(N-n)/2, thick=.1
 export type Slab=[x0:number,x1:number,y0:number,y1:number,z0:number,z1:number]
@@ -271,15 +274,61 @@ block(manilaChairs[1].x,manilaChairs[1].z,.9,.5,.45)
 block(loopChair.x,loopChair.z,.5,.5,.9)
 
 // ---- The land around the core. Rooms are counted from the corner of the whole map.
-type Place={scene:Scene,i:number,j:number,w:number,d:number,quarter:number,x:number,z:number,h:number}
 const chanceOf=random(90210)
 const owner=Array.from({length:N},()=>new Array<number>(N).fill(-1))
 for(let i=0;i<n;i++)for(let j=0;j<n;j++)owner[i+shift][j+shift]=-2
 for(let i=outerDark[0];i<outerDark[2];i++)for(let j=outerDark[1];j<outerDark[3];j++)owner[i][j]=-3
-const scenes=[...grand,...rooms,...nooks]
+const scenes=[...grand,...rooms,...nooks,...wonders,...oddments]
 export const places:Place[]=[]
-// The largest first. A ring of ordinary rooms stays free around each, which
-// keeps the maze between them in one piece.
+function put(scene:Scene,i:number,j:number,quarter:number){
+  const w=quarter%2?scene.d:scene.w, d=quarter%2?scene.w:scene.d
+  for(let a=i;a<i+w;a++)for(let b=j;b<j+d;b++)owner[a][b]=places.length
+  places.push({scene,i,j,w,d,quarter,x:(i+w/2)*cell-half,z:(j+d/2)*cell-half,h:scene.h??height})
+}
+// The room outside a doorway of a landmark.
+const outside=(p:Place,[side,k]:[Side,number])=>{
+  const W=p.scene.w*2, D=p.scene.d*2, along=k*cell+2
+  return turnTo(p,side==='l'?-W-2:side==='r'?W+2:along-W,side==='f'?D+2:side==='b'?-D-2:along-D)
+}
+const fronts=()=>places.every(p=>doorsOf(p.scene).every(way=>{const [x,z]=outside(p,way);return [-1,-3].includes(owner[bin(x)]?.[bin(z)])}))
+// One that finds no such place may stand against the others, as long as the maze that is
+// left holds together.
+const chance0=random(4711), ownerAt=(i:number,j:number)=>owner[i]?.[j]??-2
+const inOnePiece=()=>{
+  const seen=new Set([0])
+  for(const id of seen)for(const [a,b] of [[1,0],[-1,0],[0,1],[0,-1]]){
+    const i=Math.floor(id/N)+a, j=id%N+b
+    if([-1,-3].includes(ownerAt(i,j)))seen.add(i*N+j)
+  }
+  return seen.size===owner.flat().filter(o=>o===-1||o===-3).length
+}
+function squeeze(scene:Scene){
+  const spots:[score:number,i:number,j:number,quarter:number][]=[]
+  for(const quarter of [0,1,2,3]){
+    const w=quarter%2?scene.d:scene.w, d=quarter%2?scene.w:scene.d
+    for(let i=1;i+w<N;i++)for(let j=1;j+d<N;j++){
+      let free=true, close=0
+      for(let a=i-1;free&&a<=i+w;a++)for(let b=j-1;b<=j+d;b++){
+        const o=owner[a][b], within=a>=i&&a<i+w&&b>=j&&b<j+d
+        // The great halls keep their distance from each other here too.
+        if(within?o!==-1:o<-1||o>=0&&(scene.h??height)>5.5&&places[o].h>5.5){free=false;break}
+        if(o>=0)close++
+      }
+      if(free)spots.push([close+chance0()*(w*d>1?4:16),i,j,quarter])
+    }
+  }
+  if(!spots.sort((a,b)=>a[0]-b[0]).some(([,i,j,quarter])=>{
+    put(scene,i,j,quarter)
+    const ok=inOnePiece()&&fronts()
+    if(!ok){
+      const p=places.pop()!
+      for(let a=i;a<i+p.w;a++)for(let b=j;b<j+p.d;b++)owner[a][b]=-1
+    }
+    return ok
+  }))throw Error('No room left for '+scene.id)
+}
+// The largest first. While there is space, a ring of ordinary rooms stays free around
+// each, which keeps the maze between them in one piece.
 for(const scene of [...scenes].sort((a,b)=>b.w*b.d-a.w*a.d)){
   const spots:[i:number,j:number,quarter:number][]=[]
   for(const quarter of [0,1,2,3]){
@@ -290,7 +339,7 @@ for(const scene of [...scenes].sort((a,b)=>b.w*b.d-a.w*a.d)){
       if(free)spots.push([i,j,quarter])
     }
   }
-  if(!spots.length)throw Error('No room left for '+scene.id)
+  if(!spots.length){squeeze(scene);continue}
   // The great halls keep their distance from each other.
   const lonely=([i,j]:number[])=>Math.min(24,...places.filter(p=>p.scene.h&&p.scene.h>5.5).map(p=>Math.hypot(p.i-i,p.j-j)))
   let [i,j,turn]=spots[Math.floor(chanceOf()*spots.length)]
@@ -298,15 +347,9 @@ for(const scene of [...scenes].sort((a,b)=>b.w*b.d-a.w*a.d)){
     const other=spots[Math.floor(chanceOf()*spots.length)]
     if(lonely(other)>lonely([i,j]))[i,j,turn]=other
   }
-  const w=turn%2?scene.d:scene.w, d=turn%2?scene.w:scene.d
-  for(let a=i;a<i+w;a++)for(let b=j;b<j+d;b++)owner[a][b]=places.length
-  places.push({scene,i,j,w,d,quarter:turn,x:(i+w/2)*cell-half,z:(j+d/2)*cell-half,h:scene.h??height})
+  put(scene,i,j,turn)
 }
-// From a landmark's own axes to the map's, and which landmark a point is in.
-const turnTo=(p:Place,x:number,z:number)=>{
-  const c=[1,0,-1,0][p.quarter], s=[0,1,0,-1][p.quarter]
-  return [p.x+x*c+z*s,p.z-x*s+z*c]
-}
+// Which landmark a point is in.
 export const sceneAt=(x:number,z:number):Place|undefined=>places[owner[bin(x)]?.[bin(z)]]
 // The ceiling over the walker, for the camera behind: low until the high part is clear of it.
 export const ceilingAt=(x:number,z:number)=>{
@@ -315,7 +358,7 @@ export const ceilingAt=(x:number,z:number)=>{
 }
 
 const entries=new Map<string,Edge>()
-for(const p of places)for(const [side,k] of p.scene.doors??[['f',(p.scene.w-1)>>1]] as [Side,number][]){
+for(const p of places)for(const [side,k] of doorsOf(p.scene)){
   const W=p.scene.w*2, D=p.scene.d*2, along=k*cell+2
   const [x,z]=turnTo(p,side==='l'?-W:side==='r'?W:along-W,side==='f'?D:side==='b'?-D:along-D)
   entries.set((x+half)%cell===0?`v${(x+half)/cell},${bin(z)}`:`h${bin(x)},${(z+half)/cell}`,p.scene.arch?'arch':'door')
@@ -395,120 +438,21 @@ for(let i=0;i<N;i++)for(let j=0;j<N;j++)if(plain(i,j))for(const dx of [1,3])for(
 }
 
 // What the landmarks put in: raised floors, water, dangers, sounds, moving parts.
-export const rises:{x0:number,x1:number,z0:number,z1:number,at:(x:number,z:number)=>number}[]=[]
-export const pools:number[][]=[]
-export const hazards:{how:'red'|'shock',x0:number,x1:number,z0:number,z1:number}[]=[]
-export const sounds:{kind:SoundKind,x:number,z:number}[]=[]
-export const movers:Mover[]=[]
-export const furnishings=new T.Group()
-const within4=(b:{x0:number,x1:number,z0:number,z1:number},x:number,z:number)=>x>=b.x0&&x<=b.x1&&z>=b.z0&&z<=b.z1
-export const groundAt=(x:number,z:number)=>{
-  let y=0
-  for(const r of rises)if(within4(r,x,z))y=Math.max(y,r.at(x,z))
-  return y
-}
-// Too high to step up, or to step down.
-export const steep=(x0:number,z0:number,x1:number,z1:number)=>Math.abs(groundAt(x1,z1)-groundAt(x0,z0))>.3
-export const hazardAt=(x:number,z:number)=>hazards.find(h=>within4(h,x,z))
-export const inWater=(x:number,z:number)=>pools.some(([x0,x1,z0,z1])=>x>x0&&x<x1&&z>z0&&z<z1)
-
-const furnish=(p:Place)=>{
-  const g=new T.Group(), turn=p.quarter*Math.PI/2, W=p.scene.w*2-thick, D=p.scene.d*2-thick
-  g.position.set(p.x,0,p.z)
-  g.rotation.y=turn
-  furnishings.add(g)
-  const to=(x:number,z:number)=>turnTo(p,x,z)
-  const span=(x0:number,x1:number,z0:number,z1:number)=>{
-    const [a,b]=to(x0,z0), [c,d]=to(x1,z1)
-    return {x0:Math.min(a,c),x1:Math.max(a,c),z0:Math.min(b,d),z1:Math.max(b,d)}
-  }
-  const slab=(mat:T.Material,x0:number,x1:number,y0:number,y1:number,z0:number,z1:number)=>{
-    const m=new T.Mesh(new T.BoxGeometry(x1-x0,y1-y0,z1-z0),mat)
-    m.position.set((x0+x1)/2,(y0+y1)/2,(z0+z1)/2)
-    g.add(m)
-  }
-  // Above the ordinary ceiling the walls of a high hall go on.
-  if(p.h>height){
-    const x0=p.x-p.w*2, x1=p.x+p.w*2, z0=p.z-p.d*2, z1=p.z+p.d*2
-    for(const x of [x0,x1])wall(x-thick,x+thick,z0-thick,z1+thick,height,p.h)
-    for(const z of [z0,z1])wall(x0-thick,x1+thick,z-thick,z+thick,height,p.h)
-  }
-  const k:Kit={
-    g,x:p.x,z:p.z,turn,W,D,h:p.h,rand:random(p.scene.id.length*977+p.scene.id.charCodeAt(0)*31+p.scene.id.charCodeAt(1)),
-    block(x,z,w,d,h=4){
-      const [a,b]=to(x,z)
-      block(a,b,p.quarter%2?d:w,p.quarter%2?w:d,h)
-    },
-    wall(x0,x1,z0,z1,y0=0,y1=p.h){
-      const s=span(x0,x1,z0,z1)
-      wall(s.x0,s.x1,s.z0,s.z1,y0,y1)
-    },
-    rise(x0,x1,z0,z1,y0,y1=y0){
-      const [ox,oz]=to(0,0), [ex,ez]=to(0,1)
-      rises.push({...span(x0,x1,z0,z1),at:(x,z)=>y0+(y1-y0)*Math.min(1,Math.max(0,((x-ox)*(ex-ox)+(z-oz)*(ez-oz)-z0)/(z1-z0)))})
-    },
-    pit(x,z,r){
-      const [a,b]=to(x,z)
-      pits.push({x:a,z:b,r})
-    },
-    water(x0,x1,z0,z1){
-      const s=span(x0,x1,z0,z1)
-      pools.push([s.x0,s.x1,s.z0,s.z1])
-      const mat=new T.MeshStandardMaterial({color:0x143c3c,roughness:.06,metalness:0})
-      mat.userData.finish='water'
-      slab(mat,x0,x1,0,.045,z0,z1)
-    },
-    hazard(how,x0,x1,z0,z1){hazards.push({how,...span(x0,x1,z0,z1)})},
-    lamp(x,z,o={}){
-      const [a,b]=to(x,z)
-      lamps.push({x:a,z:b,on:true,group:-1,red:0,y:p.h,...o})
-    },
-    line(mat,y1=p.h){
-      const skin=.02
-      for(const side of ['f','b','l','r'] as Side[]){
-        const across=side==='f'||side==='b', L=across?W:D, at=across?D:W, sign=side==='f'||side==='r'?1:-1
-        const put=(a:number,b:number,y0:number)=>{
-          const lo=Math.min(sign*at,sign*(at-skin)), hi=lo+skin
-          across?slab(mat,a,b,y0,y1,lo,hi):slab(mat,lo,hi,y0,y1,a,b)
-        }
-        let from=-L
-        for(const [s,cellAt] of p.scene.doors??[['f',(p.scene.w-1)>>1]] as [Side,number][])if(s===side){
-          const mid=cellAt*cell+2-(L+thick), gap=p.scene.arch?.8:.75
-          put(from,mid-gap,0)
-          if(y1>2.15)put(mid-gap,mid+gap,2.15)
-          from=mid+gap
-        }
-        put(from,L,0)
-      }
-    },
-    floor(mat,x0=-W,x1=W,z0=-D,z1=D){slab(mat,x0,x1,0,.006,z0,z1)},
-    sound(kind,x,z){
-      const [a,b]=to(x,z)
-      sounds.push({kind,x:a,z:b})
-    },
-    plan(m,scale,y){
-      const mat=new T.MeshStandardMaterial({color:0xd0c48b,roughness:.9,metalness:0})
-      for(const [x0,x1,y0,y1,z0,z1] of walls){
-        if(y0||y1<height)continue
-        const o=new T.Mesh(new T.BoxGeometry((x1-x0)*scale,height*scale,(z1-z0)*scale),mat)
-        o.position.set((x0+x1)/2*scale,y+height*scale/2,(z0+z1)/2*scale)
-        m.add(o)
-      }
-    },
-    move(x,y,z,own,make,update){
-      const [a,b]=to(x,z)
-      movers.push({x:a,y,z:b,turn:turn+own,make,update})
+const {furnish,inPool,...laid}=plots({
+  thick,height,walls,pits,block,gap:scene=>[scene.arch?.8:.75,2.15],
+  wall:(_p,x0,x1,z0,z1,y0,y1)=>wall(x0,x1,z0,z1,y0,y1),
+  lamp:(p,x,z,o)=>lamps.push({x,z,on:true,group:-1,red:0,y:p.h,...o}),
+  light(k,{light='panel',w,d}){
+    for(let i=0;i<w;i++)for(let j=0;j<d;j++){
+      const x=i*4+2-w*2, z=j*4+2-d*2
+      if(light==='panel')for(const s of [-1,1])for(const q of [-.75,.75])k.lamp(x+s,z+q)
+      if(light==='warm')for(const s of [-1,1])for(const q of [-1,1])k.lamp(x+s,z+q,{warm:true})
+      if(light==='few'&&(w*d===1||(i+j)%2===0))k.lamp(x,z)
     }
   }
-  const {light='panel',w,d}=p.scene
-  for(let i=0;i<w;i++)for(let j=0;j<d;j++){
-    const x=i*4+2-w*2, z=j*4+2-d*2
-    if(light==='panel')for(const s of [-1,1])for(const q of [-.75,.75])k.lamp(x+s,z+q)
-    if(light==='warm')for(const s of [-1,1])for(const q of [-1,1])k.lamp(x+s,z+q,{warm:true})
-    if(light==='few'&&(w*d===1||(i+j)%2===0))k.lamp(x,z)
-  }
-  p.scene.build(k)
-}
+})
+export const {rises,pools,hazards,sounds,movers,furnishings,groundAt,steep,hazardAt}=laid
+export const inWater=inPool
 // The miniature copies the finished walls, so it comes last.
 for(const last of [false,true])for(const p of places)if((p.scene.id==='model')===last)furnish(p)
 

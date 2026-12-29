@@ -258,6 +258,25 @@ export class Soundscape {
       }else if(kind==='gurgle'){
         for(let k=0;k<5;k++)ring(95+70*r(),k*.16+.08*r(),.5,.16)
         pause=9+16*r()
+      }else if(kind==='wind'){
+        this.impact(170+110*r(),0,.85,1.5,1.2,bus)
+        this.impact(620+300*r(),.2*r(),.2,1.3,3,bus)
+        pause=.7+.4*r()
+      }else if(kind==='engine'){
+        // Something heavy that turns over, a little unevenly.
+        ring(47+2*r(),0,.34,.5)
+        ring(71,.02,.12,.4)
+        this.impact(230,0,.3,.22,2,bus)
+        pause=.24+.02*r()
+      }else if(kind==='bird'){
+        const high=2300+1300*r(), n=2+Math.floor(4*r())
+        for(let k=0;k<n;k++)ring(high*(1+.12*Math.sin(k*2.1+t)),k*.11+.02*r(),.07,.09)
+        pause=1.4+4.5*r()
+      }else if(kind==='bell'){
+        // A cast bell: its partials are not quite in tune.
+        ;[[.5,.3,9],[1,.34,7],[1.19,.2,5],[1.5,.12,4],[2,.16,3.4],[2.67,.07,2]].forEach(([f,v,l])=>ring(131*f,0,v,l))
+        this.impact(900,0,.5,.12,3,bus)
+        pause=11+3*r()
       }else if(kind==='phone'){
         for(let k=0;k<24;k++)ring(k%2?1180:1420,k*.05+(k>11?.5:0),.16,.09)
         pause=4.5
