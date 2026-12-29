@@ -1,6 +1,36 @@
 # 貝克潤：Level 0 步行模擬
 
-在瀏覽器裡走進 Backrooms 風格的黃色房間。改自 norio 的 [tokyo-platform](https://github.com/norio/tokyo-platform)（MIT 授權），保留移動、鏡頭與光影，換掉車站場景。
+**▶ [Play / 開始玩 / 开始玩 / プレイ / 플레이 / Jugar](https://darkking566.github.io/backrooms-walking-space/)**
+
+[繁體中文](#繁體中文) · [English](#english) · [简体中文](#简体中文) · [日本語](#日本語) · [한국어](#한국어) · [Español](#español)
+
+### 繁體中文
+
+在瀏覽器裡走進 Backrooms 風格的黃色房間，穿過會變動的迷宮，找到出口。免安裝，需要支援 WebGPU 的瀏覽器。WASD 移動、滑鼠環顧、Shift 跑步、E 拿起東西、H 看完整操作說明。瀏覽器語言是中文時顯示繁體中文，其他語言顯示英文。
+
+### English
+
+Walk through endless yellow rooms inspired by the Backrooms, make your way through a shifting maze, and find the exit. Nothing to install; you need a browser with WebGPU. WASD to move, mouse to look around, Shift to run, E to pick things up, H for all controls. The game is in English, or in Traditional Chinese if your browser is set to Chinese.
+
+### 简体中文
+
+在浏览器里走进 Backrooms 风格的黄色房间，穿过会变动的迷宫，找到出口。无需安装，需要支持 WebGPU 的浏览器。WASD 移动、鼠标环顾、Shift 跑步、E 拿起东西、H 查看完整操作说明。浏览器语言为中文时，游戏显示繁体中文；其他语言则显示英文。
+
+### 日本語
+
+Backrooms 風の黄色い部屋がどこまでも続く、ブラウザで遊べる歩行シミュレーターです。変化する迷路を抜けて出口を探しましょう。インストール不要、WebGPU 対応ブラウザが必要です。WASD で移動、マウスで見回す、Shift で走る、E で拾う、H で操作説明。ゲーム内の表示は英語です（ブラウザが中国語の場合は繁体字中国語）。
+
+### 한국어
+
+Backrooms 분위기의 끝없는 노란 방을 브라우저에서 걸어 다니는 게임입니다. 계속 바뀌는 미로를 지나 출구를 찾으세요. 설치는 필요 없으며 WebGPU를 지원하는 브라우저가 필요합니다. WASD 이동, 마우스 시점 전환, Shift 달리기, E 줍기, H 전체 조작법. 게임은 영어로 표시되며, 브라우저 언어가 중국어이면 번체 중국어로 표시됩니다.
+
+### Español
+
+Recorre desde el navegador interminables habitaciones amarillas inspiradas en los Backrooms, atraviesa un laberinto cambiante y encuentra la salida. No hay que instalar nada; necesitas un navegador compatible con WebGPU. WASD para moverte, ratón para mirar, Shift para correr, E para recoger objetos, H para ver todos los controles. El juego se muestra en inglés, o en chino tradicional si el navegador está en chino.
+
+## 在本機執行
+
+改自 norio 的 [tokyo-platform](https://github.com/norio/tokyo-platform)（MIT 授權），保留移動、鏡頭與光影，換掉車站場景。
 
 需要 Node.js 24，以及支援 WebGPU 的瀏覽器。
 
