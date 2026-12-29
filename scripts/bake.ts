@@ -1,0 +1,231 @@
+import * as T from 'three'
+import { BVHShaderGLSL as glsl, MeshBVH, MeshBVHUniformStruct, FloatVertexAttributeTexture, SAH } from 'three-mesh-bvh'
+import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
+import { buildModel } from '../src/model'
+import { batchScene } from '../src/batch'
+import { cells, origin, pitch, rowHeight } from '../src/probes'
+import { loadSurfaces } from '../src/surface'
+import { blocked, inManila, sceneAt } from '../src/layout'
+
+// Offline diffuse transport from the ceiling panels through the rooms.
+function geometryOf(group:T.Group) {
+  const positions:number[]=[], finishes:number[]=[]
+  const ctx=document.createElement('canvas').getContext('2d',{willReadFrequently:true})!
+  ctx.imageSmoothingQuality='high'
+  const a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3()
+  const p=new T.Vector3(),q=new T.Vector3(),albedo=new T.Color(), tint=new T.Color()
+  group.traverse(mesh=>{
+    if(!(mesh instanceof T.Mesh) || mesh instanceof T.InstancedMesh) return
+    const mat=mesh.material as T.MeshStandardMaterial
+    if(mat.transparent||mat.alphaTest||!mat.color)return
+    const map=mat.map?.image as CanvasImageSource
+    tint.copy(mat.color)
+    // Pictures that share one sheet: the colour comes from each one's own spot on it.
+    const sheet=map&&mat.userData.atlasEmissive!==undefined&&(ctx.drawImage(map,0,0,256,256),ctx.getImageData(0,0,256,256).data)
+    if(map&&!sheet){
+      ctx.drawImage(map,0,0,1,1)
+      const px=ctx.getImageData(0,0,1,1).data
+      tint.multiply(new T.Color().setRGB(px[0]/255,px[1]/255,px[2]/255,T.SRGBColorSpace))
+    }
+    const glow=mat.emissive?.getHex()?mat.emissiveIntensity:0
+    // A negative gain marks failing lamps, whose light is stored apart.
+    const sign=mat.userData.finish==='flicker'?-1:1
+    const painted=mat.userData.finish==='paint'
+    if(!painted)tint.multiplyScalar(1-.52*(mat.metalness||0))
+    const g=mesh.geometry, pos=g.attributes.position,col=g.attributes.color
+    const ix=g.index
+    const n=ix?.count??pos.count
+    for(let k=0;k<n;k+=3) {
+      const j=ix?.getX(k)??k
+      const em=sign*glow*(g.attributes.emissiveGain?.getX(j)??1)
+      a.fromBufferAttribute(pos,j)
+      b.fromBufferAttribute(pos,ix?.getX(k+1)??k+1)
+      c.fromBufferAttribute(pos,ix?.getX(k+2)??k+2)
+      if(p.subVectors(b,a).cross(q.subVectors(c,a)).lengthSq()<(em ? .0000003 : .000016)) continue
+      albedo.copy(tint)
+      if(sheet){
+        const st=g.attributes.uv, l=ix?.getX(k+1)??k+1, m=ix?.getX(k+2)??k+2
+        const at=4*(Math.min(255,Math.floor((1-(st.getY(j)+st.getY(l)+st.getY(m))/3)*256))*256+Math.min(255,Math.floor((st.getX(j)+st.getX(l)+st.getX(m))/3*256)))
+        albedo.multiply(new T.Color().setRGB(sheet[at]/255,sheet[at+1]/255,sheet[at+2]/255,T.SRGBColorSpace))
+      }
+      if(painted)albedo.multiplyScalar(1-.052*g.attributes.uv.getY(j))
+      if(col)albedo.multiply(new T.Color().fromBufferAttribute(col,j))
+      positions.push(a.x,a.y,a.z,b.x,b.y,b.z,c.x,c.y,c.z)
+      for(let i=0;i<3;i++)finishes.push(albedo.r,albedo.g,albedo.b,em)
+    }
+  })
+  const geo=new T.BufferGeometry()
+  geo.setAttribute('position',new T.Float32BufferAttribute(positions,3))
+  const paint=new FloatVertexAttributeTexture()
+  paint.updateFrom(new T.Float32BufferAttribute(finishes,4))
+  const bvh=new MeshBVHUniformStruct()
+  bvh.updateFrom(new MeshBVH(geo,{strategy:SAH,targetLeafSize:5,maxDepth:45}))
+  console.log('Baking '+positions.length/9+' triangles')
+  return {bvh,paint}
+}
+
+// npm run bake -- 256 gives a quick, grainy preview.
+const rays=Number(new URLSearchParams(location.search).get('rays'))||2048
+const rows=512
+const pathTrace=/*glsl*/`
+  precision highp usampler2D;
+  precision highp isampler2D;
+  ${glsl.common_functions}
+  ${glsl.bvh_struct_definitions}
+  ${glsl.bvh_ray_functions}
+  uniform BVH sceneBVH;
+  uniform sampler2D swatches;
+  uniform vec3 origin, cells;
+  uniform float pitch, firstRow, rowY[9];
+  uniform sampler2D directions;
+  float seed;
+  float rng() {
+    seed=fract(seed*.1031+17.071);
+    seed*=seed+33.33;
+    seed*=seed+seed;
+    return fract(seed);
+  }
+  vec4 trace(vec3 pos,vec3 dir) {
+    vec3 sum=vec3(0), weight=vec3(1);
+    float failing=0.;
+    uvec4 ids=uvec4(0);
+    vec3 n=vec3(0),uv=vec3(0);
+    float side=0.,dist=0.;
+    for(int bounce=0;bounce<=5;bounce++) {
+      bool hit=bvhIntersectFirstHit(sceneBVH,pos,dir,ids,n,uv,side,dist);
+      if(!hit)break;
+      if(bounce==0 && side<0. && dist<.31) return vec4(-1);
+      pos+=dir*dist+n*.001;
+      vec4 finish=texelFetch1D(swatches,ids.x);
+      sum+=weight*finish.rgb*max(0.,finish.a);
+      failing+=weight.g*finish.g*max(0.,-finish.a);
+      weight*=min(finish.rgb,vec3(.84));
+      vec3 surf=n;
+      if(bounce==5) break;
+      float y=rng()*2.-1., phi=rng()*6.2831853;
+      vec2 xz=vec2(cos(phi),sin(phi))*sqrt(1.-y*y);
+      dir=normalize(surf+vec3(xz.x,y,xz.y));
+    }
+    return vec4(sum,failing);
+  }
+  void main() {
+    float k=firstRow+floor(gl_FragCoord.y);
+    vec3 grid=vec3(mod(k,cells.x),mod(floor(k/cells.x),cells.y),floor(k/(cells.x*cells.y)));
+    vec3 pos=vec3(origin.x+grid.x*pitch,rowY[int(grid.y+.5)],origin.z+grid.z*pitch);
+    vec3 dir=texelFetch(directions,ivec2(int(gl_FragCoord.x),0),0).xyz;
+    seed=fract(sin(dot(gl_FragCoord.xy,vec2(31.3,1.24)))*689.43);
+    gl_FragColor=trace(pos,dir);
+  }`
+
+// Six clamped cosine lobes, packed as adjacent slabs on X for trilinear sampling.
+function integrate(batch:Float32Array, first:number, dir:Float32Array, dst:Uint16Array) {
+  const sum=new Float64Array(24), failing=new Float64Array(6)
+  for(let r=0;r<rows;r++){
+    sum.fill(0)
+    failing.fill(0)
+    for(let s=0;s<rays;s++){
+      const i=(r*rays+s)*4
+      if(batch[i]<0)continue
+      for(let axis=0;axis<3;axis++){
+        const d=dir[s*4+axis],w=Math.abs(d)
+        const k=(axis*2+(d<0?1:0))*4
+        for(let j=0;j<3;j++) sum[k+j]+=w*batch[i+j]
+        sum[k+3]+=w
+        failing[k/4]+=w*batch[i+3]
+      }
+    }
+    const index=first+r, x=index%cells.x
+    for(let lobe=0;lobe<6;lobe++){
+      const count=sum[lobe*4+3]
+      const off=((index-x)*6+cells.x*lobe+x)*4
+      for(let j=0;j<3;j++) {
+        const v=count>1?sum[lobe*4+j]/count:.06
+        if(!Number.isFinite(v))throw Error('Invalid irradiance')
+        dst[off+j]=T.DataUtils.toHalfFloat(v)
+      }
+      dst[off+3]=T.DataUtils.toHalfFloat(count>1?failing[lobe]/count:0)
+    }
+  }
+}
+
+// Small lamps are found by few rays, so the light comes out blotchy in the
+// Manila Room and in the landmarks. Average it over neighbours in the same room.
+function smooth(data:Uint16Array){
+  const from=Float32Array.from(data,v=>T.DataUtils.fromHalfFloat(v))
+  const rooms=Array.from({length:cells.x*cells.z},(_,n)=>{
+    const x=origin.x+n%cells.x*pitch, z=origin.z+Math.floor(n/cells.x)*pitch, p=sceneAt(x,z)
+    // Thick columns and the like stay out of it.
+    return inManila(x,z)?'manila':p&&!blocked(x,1,z)?p:undefined
+  })
+  for(let k=0;k<cells.z;k++)for(let i=0;i<cells.x;i++){
+    const room=rooms[k*cells.x+i], inside=(a:number,b:number)=>rooms[b*cells.x+a]===room
+    if(!room)continue
+    for(let y=0;y<cells.y;y++)for(let lobe=0;lobe<6;lobe++)for(let c=0;c<4;c++){
+      let sum=0, n=0
+      for(let dk=-2;dk<=2;dk++)for(let di=-2;di<=2;di++)if(inside(i+di,k+dk)){
+        sum+=from[(((k+dk)*cells.y+y)*cells.x*6+lobe*cells.x+i+di)*4+c]
+        n++
+      }
+      data[((k*cells.y+y)*cells.x*6+lobe*cells.x+i)*4+c]=T.DataUtils.toHalfFloat(sum/n)
+    }
+  }
+}
+
+async function bake() {
+  const renderer=new T.WebGLRenderer()
+  const gl=renderer.getContext()
+  const debug=gl.getExtension('WEBGL_debug_renderer_info')
+  console.log(debug?gl.getParameter(debug.UNMASKED_RENDERER_WEBGL):'WebGL2')
+  renderer.debug.onShaderError=(gl,program,vs,fs)=>{
+    throw new Error([gl.getProgramInfoLog(program),gl.getShaderInfoLog(vs),gl.getShaderInfoLog(fs)].join(' '))
+  }
+  await loadSurfaces(async()=>new T.Texture())
+  const {bvh,paint}=geometryOf(await batchScene(buildModel()))
+  const dir=new Float32Array(rays*4)
+  for(let i=0;i<rays;i++){
+    const az=i*2.39996323
+    const y=1-(i+.5)*2/rays
+    const r=Math.sqrt(1-y*y)
+    dir.set([Math.cos(az)*r,y,Math.sin(az)*r,0],i*4)
+  }
+  const directions=new T.DataTexture(dir,rays,1,T.RGBAFormat,T.FloatType)
+  directions.needsUpdate=true
+  const firstRow={value:0}
+  const shader=new T.ShaderMaterial({
+    uniforms:{
+      sceneBVH:{value:bvh},swatches:{value:paint},origin:{value:origin},cells:{value:cells},pitch:{value:pitch},
+      directions:{value:directions},firstRow,rowY:{value:Array.from({length:cells.y},(_,k)=>rowHeight(k))}
+    },
+    vertexShader:'void main(){gl_Position=vec4(position.xy,0.,1.);}',
+    fragmentShader:pathTrace
+  })
+  const quad=new FullScreenQuad(shader)
+  const rt=new T.WebGLRenderTarget(rays,rows,{type:T.FloatType,depthBuffer:false})
+  const buf=new Float32Array(rows*rays*4)
+  const count=cells.x*cells.y*cells.z
+  const data=new Uint16Array(count*24)
+  renderer.setRenderTarget(rt)
+  for(let i=0;i<count;i+=rows) {
+    // The upper rows only matter inside the high halls.
+    const y=Math.floor(i/cells.x)%cells.y
+    if(y>5&&!Array.from({length:rows},(_,r)=>i+r).some(n=>{
+      const p=sceneAt(origin.x+n%cells.x*pitch,origin.z+Math.floor(n/(cells.x*cells.y))*pitch)
+      return Math.floor(n/cells.x)%cells.y<6||p&&p.h>3
+    }))continue
+    firstRow.value=i
+    quad.render(renderer)
+    await renderer.readRenderTargetPixelsAsync(rt,0,0,rays,rows,buf)
+    integrate(buf,i,dir,data)
+    if(i%(rows*64)===0)console.log('slice',i/rows,'/',count/rows)
+  }
+  if(!data.some((v,i)=>i%4!==3 && v>0))throw Error('All probes are black')
+  smooth(data)
+  // The grain of the tracing is coarser than these bits; without them it packs well.
+  for(let i=0;i<data.length;i++)data[i]=Math.min(0x7bff,data[i]+8)&0xfff0
+  const packed=new Response(new Blob([data.buffer]).stream().pipeThrough(new CompressionStream('gzip')))
+  const a=document.createElement('a')
+  a.href=URL.createObjectURL(await packed.blob())
+  a.download='roomlight.bin'
+  a.click()
+}
+bake().catch(e=>{throw e})

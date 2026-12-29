@@ -1,0 +1,43 @@
+# 貝克潤：Level 0 步行模擬
+
+在瀏覽器裡走進 Backrooms 風格的黃色房間。改自 norio 的 [tokyo-platform](https://github.com/norio/tokyo-platform)（MIT 授權），保留移動、鏡頭與光影，換掉車站場景。
+
+需要 Node.js 24，以及支援 WebGPU 的瀏覽器。
+
+```sh
+npm ci
+npm run dev
+```
+
+然後開啟 http://localhost:5326/。`npm run build` 會產生可上傳的靜態網站 `dist/`。
+
+## 修改場景
+
+- 地圖是 160 × 160 公尺。中央 72 公尺見方是原本的 Level 0（`core`），外圍放了 68 個地標，中間夾著不同風格的迷宮。
+- `src/grand.ts`（挑高大廳）、`src/rooms.ts`（數間房大）、`src/nooks.ts`（單間房）：每個地標一段，寫明名稱、大小（房間數）、天花板高度、門的位置與擺設。加一段就多一個地標，位置會自動安排。能用的工具列在 `src/kit.ts`，家具在 `src/furniture.ts`。
+- 材質：`paint(顏色, 粗糙度, 金屬度, 發光, 材料)` 會依顏色與粗糙度猜出木頭、布、金屬、石頭等，猜錯時用第五個參數指定。紋理畫在 `src/surface.ts` 的 `grains`。
+- `src/shapes.ts`：軟的與長出來的形狀：`blob`（融成一體的身體）、`cushion`（軟墊）、`sheet`（布）、`limb`（枝幹、尾巴）。
+- `src/scraps.ts`：普通房間角落的雜物。牆上的紙條在 `src/model.ts` 的 `scrawls`。
+- `src/alive.ts`：會動的東西，以及遠處的黑色人影（靠近就消失）。
+- `src/layout.ts`：地圖大小（`half`）、中央區的特殊區域（`zones`：柱廳、隔間、柱林、走廊）、燈的位置與故障區、起點。出口（`exit`）會自動放在走過去最遠的外牆房間。改 `random(2417)` 會換掉中央區，改 `random(90210)` 會重排外圍與地標。
+- 同一個檔案裡的 `arcade`、`blackout`、`manilaRoom`：拱門區、全黑熄燈區與馬尼拉室的位置，以房間格數計。搬動馬尼拉室時，`manilaEntries`（四扇門）與 `glimmer`（通往 Level 1 的發亮牆面）也要一起改。
+- 同一個檔案裡的 `pitArea`：深坑區的位置。掉進去會結束這一場。
+- 同一個檔案裡的 `redSign`：紅室徵兆（剝落的壁紙與紅燈）的中心位置。
+- `src/warp.ts`：窄走廊、柱廳與中央區西北角通道的空間錯亂（重複幾次、在哪裡觸發）。`npm test` 會從每一格走到出口，確認不會困住人。
+- `src/doors.ts`：沒人看著時會變成牆、或變回來的門。只用到迷宮少了也走得通的門，所以全部關上仍走得到出口。
+- `src/items.ts`：可以撿的物品（模型、名稱、描述）；位置在 `src/layout.ts` 的 `finds`。加新物品時兩邊都要寫，背包目前縫了十格（`src/stage.ts`）。
+- `src/bag.ts`、`src/stage.ts`：撿拾、背包操作，以及拿在手上檢視的畫面。
+- `src/sight.ts`：從鏡頭所在的房間算出隔著牆看不看得到其他房間，看不到的就不畫。只有從地板到天花板的完整牆會擋住視線。
+- `src/pace.ts`：畫質設為 Auto 時，跑不到約 60 FPS 才降低解析度。按 P 可看目前用的顯示卡與解析度。
+- `src/flicker.ts`：哪些燈會閃、閃爍節奏。每組每秒最多閃三次，避免誘發光敏性癲癇；系統設為「減少動態效果」時不閃。
+- `src/audio.ts`：嗡鳴（會隨機變大聲）、腳步與遠處怪聲。
+- `src/model.ts`：壁紙、地毯、天花板與燈板的外觀。
+
+改了牆、燈、顏色或地標之後，要重算反彈光照（需要安裝 Chrome，視顯示卡需要數分鐘以上；`npm run bake -- 128` 可先快速預覽，畫面會有雜點），再檢查每個房間都走得到：
+
+```sh
+npm run bake
+npm test
+```
+
+[MIT License](LICENSE) · [素材來源](CREDITS.md)
