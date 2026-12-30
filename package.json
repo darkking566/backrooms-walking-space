@@ -17,7 +17,8 @@
     "@pixiv/three-vrm": "^3.6.1",
     "gputex": "^0.16.0",
     "ktx-parse": "1.1.0",
-    "three": "0.187.0"
+    "three": "0.187.0",
+    "trystero": "0.27.0"
   },
   "devDependencies": {
     "@types/three": "0.187.0",

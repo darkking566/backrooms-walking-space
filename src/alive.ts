@@ -6,6 +6,7 @@ import { blocked, groundAt, haunts, inManila, movers } from './here'
 import { hunter } from './hunt'
 import { inView } from './view'
 import type { View } from './kit'
+import { isMobile } from './device'
 
 // Everything that moves: clock hands, the carousel, floating chairs, and a
 // figure that stands far off and is gone before you reach it. It may come after you
@@ -31,8 +32,8 @@ export async function alive(field:T.Data3DTexture,camera:T.PerspectiveCamera){
     g.rotation.y=m.turn
     parts.push({g,m,reach:new T.Box3().setFromObject(g).getBoundingSphere(new T.Sphere()).radius+45})
   }
-  const figure=await build(g=>{
-    const black=paint(0x020202,1,0)
+  const person=(colour:number)=>build(g=>{
+    const black=paint(colour,1,0)
     ball(g,black,0,2.02,0,.1,.15,.11)
     rod(g,black,0,1.75,0,0,1.92,0,.045)
     ball(g,black,0,1.45,0,.19,.4,.11)
@@ -44,6 +45,10 @@ export async function alive(field:T.Data3DTexture,camera:T.PerspectiveCamera){
     }
     box(g,black,0,1.72,0,.4,.07,.12)
   })
+  const figure=await person(0x020202)
+  // Friends in the same rooms, for src/together.ts. Phones have no way to invite any.
+  const friends:T.Group[]=[]
+  if(!isMobile)for(const colour of [0xd9b23a,0x4a86b8,0xc05a4a])friends.push(await person(colour))
   figure.visible=false
   // Draw it all while loading, so nothing has to be set up when it first appears.
   group.traverse(o=>{o.frustumCulled=false})
@@ -60,10 +65,11 @@ export async function alive(field:T.Data3DTexture,camera:T.PerspectiveCamera){
   }
   const view:View={x:0,z:0,yaw:0,pitch:0,half:1}
   return {
-    group,on,
+    group,on,friends,
     loaded(){
       ready=true
       figure.visible=false
+      for(const f of friends)f.visible=false
       group.traverse(o=>{o.frustumCulled=true})
     },
     reset(){

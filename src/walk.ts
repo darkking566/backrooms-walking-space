@@ -428,5 +428,5 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
     }
     return motion
   }
-  return {update,set hunted(on:boolean){hunted=on},buzz:audio.buzz.bind(audio),heldOut:()=>space.circuit}
+  return {update,get at(){return {x:pos.x,z:pos.y,yaw:facing}},tread:audio.tread.bind(audio),set hunted(on:boolean){hunted=on},buzz:audio.buzz.bind(audio),heldOut:()=>space.circuit}
 }

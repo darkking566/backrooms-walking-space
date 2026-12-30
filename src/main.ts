@@ -18,6 +18,7 @@ import { doorWalls } from './doorWalls'
 import { createStage } from './stage'
 import { satchel } from './bag'
 import { alive } from './alive'
+import { together } from './together'
 import { blackouts, flickerer, levels, mists } from './flicker'
 import { culler } from './sight'
 import { castSun } from './sun'
@@ -97,6 +98,7 @@ async function boot() {
   document.getElementById('toggleStats')!.onclick=()=>ui.togglePerf()
   ui.syncPerf(showPerf)
   const walk=walker(canvas,camera,ui,doors,bag,moving,avatar)
+  const friends=isMobile?undefined:together(moving.friends,doors,walk.tread)
   // Up in the open there are no lamps to fail.
   const flick=top?()=>{}:(level?blackouts:flickerer)(Math.random,matchMedia('(prefers-reduced-motion: reduce)').matches,walk.buzz)
   function relayout() {
@@ -166,6 +168,7 @@ async function boot() {
       }
       walk.hunted=perf.hunted
       const speed=walk.update(dt,elapsed)
+      friends?.(dt,walk.at)
       if(avatar)avatar.light=T.MathUtils.damp(avatar.light,brightness(probes,avatar.root.position.x,avatar.root.position.z,avatar.root.position.y)*dimming(avatar.root.position.y),6,dt)
       film.tape=perf.tape
       perf.begin(now)

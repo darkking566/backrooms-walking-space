@@ -10,7 +10,7 @@ type Mesh=T.Mesh<T.BufferGeometry,T.Material>
 // The pieces of wall that fill the doorways of src/doors.ts.
 export function doorWalls(model:T.Group,field:T.Data3DTexture,camera:T.PerspectiveCamera){
   const group=new T.Group()
-  if(!moving.length)return {group,reset(){},update(){}}
+  if(!moving.length)return {group,held:false,reset(){},update(){}}
   const slab=({x,z,alongX}:typeof moving[number],y1:number,out:number)=>
     [x-(alongX?.75:out),x+(alongX?.75:out),0,y1,z-(alongX?out:.75),z+(alongX?out:.75)] as [number,number,number,number,number,number]
   for(const m of moving)solid(group,paint(0xb9aa7c,.6,0),slab(m,.1,.112),1,1)
@@ -29,11 +29,14 @@ export function doorWalls(model:T.Group,field:T.Data3DTexture,camera:T.Perspecti
   })
   return {
     group,
+    // Held doors stay as they are.
+    held:false,
     reset(){
       changer.reset()
       for(const m of group.children)m.frustumCulled=true
     },
     update(dt:number,x:number,z:number){
+      if(this.held)return
       const half=Math.atan(Math.tan(T.MathUtils.degToRad(camera.fov/2))*camera.aspect)
       changer.update(dt,x,z,{x:camera.position.x,z:camera.position.z,yaw:camera.rotation.y,pitch:camera.rotation.x,half})
     }
