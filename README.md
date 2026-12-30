@@ -6,27 +6,27 @@
 
 ### 繁體中文
 
-在瀏覽器裡走進 Backrooms 風格的黃色房間，穿過會變動的迷宮，找到出口，再走進會停電的 Level 1。免安裝，需要支援 WebGPU 的瀏覽器。WASD 移動、滑鼠環顧、Shift 跑步、E 拿起東西、H 看完整操作說明。瀏覽器語言是中文時顯示繁體中文，其他語言顯示英文。
+在瀏覽器裡走進 Backrooms 風格的黃色房間，穿過會變動的迷宮，找到出口，再走進會停電的 Level 1。免安裝，需要支援 WebGPU 的瀏覽器。WASD 移動、滑鼠環顧、Shift 跑步、E 拿起東西、K 拿起相機拍照、H 看完整操作說明。瀏覽器語言是中文時顯示繁體中文，其他語言顯示英文。
 
 ### English
 
-Walk through endless yellow rooms inspired by the Backrooms, make your way through a shifting maze, find the exit, and go on to Level 1, where the lights fail. Nothing to install; you need a browser with WebGPU. WASD to move, mouse to look around, Shift to run, E to pick things up, H for all controls. The game is in English, or in Traditional Chinese if your browser is set to Chinese.
+Walk through endless yellow rooms inspired by the Backrooms, make your way through a shifting maze, find the exit, and go on to Level 1, where the lights fail. Nothing to install; you need a browser with WebGPU. WASD to move, mouse to look around, Shift to run, E to pick things up, K to raise the camera and take photos, H for all controls. The game is in English, or in Traditional Chinese if your browser is set to Chinese.
 
 ### 简体中文
 
-在浏览器里走进 Backrooms 风格的黄色房间，穿过会变动的迷宫，找到出口，再走进会停电的 Level 1。无需安装，需要支持 WebGPU 的浏览器。WASD 移动、鼠标环顾、Shift 跑步、E 拿起东西、H 查看完整操作说明。浏览器语言为中文时，游戏显示繁体中文；其他语言则显示英文。
+在浏览器里走进 Backrooms 风格的黄色房间，穿过会变动的迷宫，找到出口，再走进会停电的 Level 1。无需安装，需要支持 WebGPU 的浏览器。WASD 移动、鼠标环顾、Shift 跑步、E 拿起东西、K 拿起相机拍照、H 查看完整操作说明。浏览器语言为中文时，游戏显示繁体中文；其他语言则显示英文。
 
 ### 日本語
 
-Backrooms 風の黄色い部屋がどこまでも続く、ブラウザで遊べる歩行シミュレーターです。変化する迷路を抜けて出口を探し、停電の起こる Level 1 へ進みましょう。インストール不要、WebGPU 対応ブラウザが必要です。WASD で移動、マウスで見回す、Shift で走る、E で拾う、H で操作説明。ゲーム内の表示は英語です（ブラウザが中国語の場合は繁体字中国語）。
+Backrooms 風の黄色い部屋がどこまでも続く、ブラウザで遊べる歩行シミュレーターです。変化する迷路を抜けて出口を探し、停電の起こる Level 1 へ進みましょう。インストール不要、WebGPU 対応ブラウザが必要です。WASD で移動、マウスで見回す、Shift で走る、E で拾う、K でカメラ、H で操作説明。ゲーム内の表示は英語です（ブラウザが中国語の場合は繁体字中国語）。
 
 ### 한국어
 
-Backrooms 분위기의 끝없는 노란 방을 브라우저에서 걸어 다니는 게임입니다. 계속 바뀌는 미로를 지나 출구를 찾고, 정전이 일어나는 Level 1로 나아가세요. 설치는 필요 없으며 WebGPU를 지원하는 브라우저가 필요합니다. WASD 이동, 마우스 시점 전환, Shift 달리기, E 줍기, H 전체 조작법. 게임은 영어로 표시되며, 브라우저 언어가 중국어이면 번체 중국어로 표시됩니다.
+Backrooms 분위기의 끝없는 노란 방을 브라우저에서 걸어 다니는 게임입니다. 계속 바뀌는 미로를 지나 출구를 찾고, 정전이 일어나는 Level 1로 나아가세요. 설치는 필요 없으며 WebGPU를 지원하는 브라우저가 필요합니다. WASD 이동, 마우스 시점 전환, Shift 달리기, E 줍기, K 카메라, H 전체 조작법. 게임은 영어로 표시되며, 브라우저 언어가 중국어이면 번체 중국어로 표시됩니다.
 
 ### Español
 
-Recorre desde el navegador interminables habitaciones amarillas inspiradas en los Backrooms, atraviesa un laberinto cambiante, encuentra la salida y sigue hasta el Level 1, donde se va la luz. No hay que instalar nada; necesitas un navegador compatible con WebGPU. WASD para moverte, ratón para mirar, Shift para correr, E para recoger objetos, H para ver todos los controles. El juego se muestra en inglés, o en chino tradicional si el navegador está en chino.
+Recorre desde el navegador interminables habitaciones amarillas inspiradas en los Backrooms, atraviesa un laberinto cambiante, encuentra la salida y sigue hasta el Level 1, donde se va la luz. No hay que instalar nada; necesitas un navegador compatible con WebGPU. WASD para moverte, ratón para mirar, Shift para correr, E para recoger objetos, K para sacar la cámara, H para ver todos los controles. El juego se muestra en inglés, o en chino tradicional si el navegador está en chino.
 
 ## 在本機執行
 
@@ -84,6 +84,7 @@ npm run dev
 - `src/sight.ts`：從鏡頭所在的房間算出隔著牆看不看得到其他房間，看不到的就不畫。只有從地板到天花板的完整牆會擋住視線。
 - `src/pace.ts`：畫質設為 Auto 時，跑不到約 60 FPS 才降低解析度。按 P 可看目前用的顯示卡與解析度。
 - `finerPass`（`src/optics.ts`）：解析度調低時，把前幾幀的畫面累積回螢幕的解析度，比直接拉大清楚。手機不啟用。`node scripts/compare.mjs 輸出資料夾 "level=1"` 會拍下各種畫法並量時間。
+- 相機（K）：`src/photoKit.ts` 是鏡頭、閃光燈、底片配方與所有設定的清單，加一行就多一個選項，介面會自動長出來；自動曝光的算法也在這裡，`node scripts/checkphoto.mjs` 會檢查。`src/photoLens.ts` 是景深、散景、長曝光累積與調色的畫法，`src/photo.ts` 是快門流程與觀景窗，`src/flash.ts` 是閃光燈照在房間裡的光。照片存在玩家自己的瀏覽器（`src/photoAlbum.ts`），不會上傳。
 - `film.tape`（`src/optics.ts`）：錄影帶畫面，在 P 面板的「畫面風格」選擇。
 - `film.between`（`src/optics.ts`）：補幀，每畫一幀，就把它移到最新的鏡頭位置再多顯示一到三次（×2、×3、×4）。看得到角色時不補；會動的東西只在真正畫的那一幀更新。在 P 面板選擇或關閉，預設 ×2，手機不啟用。
 - `src/flicker.ts`：哪些燈會閃、閃爍節奏。每組每秒最多閃三次，避免誘發光敏性癲癇；系統設為「減少動態效果」時不閃。

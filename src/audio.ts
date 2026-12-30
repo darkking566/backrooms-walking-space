@@ -138,6 +138,30 @@ export class Soundscape {
     this.impact(1100,0,.3,.06,4)
     this.impact(420,.03,.35,.08,2)
   }
+  // The camera: its mirror and curtains, the crack of the flash and the whine as it charges, and its beeps.
+  camera(what:'shutter'|'open'|'close'|'beep'|'flash'){
+    if(this.ctx?.state!=='running' || this.muted)return
+    const ctx=this.ctx, t=ctx.currentTime
+    const tone=(from:number,to:number,lag:number,v:number,length:number)=>{
+      const o=ctx.createOscillator(), g=ctx.createGain()
+      o.frequency.setValueAtTime(from,t+lag)
+      o.frequency.exponentialRampToValueAtTime(to,t+lag+length)
+      g.gain.setValueAtTime(0,t+lag)
+      g.gain.linearRampToValueAtTime(v,t+lag+.01)
+      g.gain.linearRampToValueAtTime(0,t+lag+length)
+      o.connect(g).connect(this.master!)
+      o.start(t+lag)
+      o.stop(t+lag+length)
+    }
+    if(what==='beep')tone(1900,1900,0,.12,.07)
+    else if(what==='flash'){
+      this.impact(5200,0,.5,.05,1)
+      tone(2600,7800,.12,.025,1.5)
+    }else{
+      if(what!=='close')this.impact(3200,0,.8,.035,3)
+      if(what!=='open')this.impact(2300,what==='close'?0:.07,.7,.05,2)
+    }
+  }
   // The canvas of the bag.
   rustle(){
     if(this.ctx?.state!=='running' || this.muted)return

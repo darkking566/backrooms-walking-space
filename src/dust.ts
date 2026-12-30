@@ -7,6 +7,7 @@ import {
 } from 'three/tsl'
 import { random } from './parts'
 import { hazeTSL } from './probes'
+import { speckTSL } from './flash'
 
 // The specks fill a square that travels with the camera, wide enough that they
 // have faded out before they are carried over from one side to the other.
@@ -43,7 +44,7 @@ export function dust(scene:T.Scene,probes:T.Data3DTexture){
     const p=origin.add(vec3(cos(t).mul(.22),sin(t.mul(1.5)).mul(.092),sin(t.mul(.57)).mul(.46)))
     const v=p.sub(cameraPosition)
     const d=length(v)
-    vLight.assign(hazeTSL(probes,p).g.mul(.3).mul(smoothstep(3,10,d).oneMinus()).mul(smoothstep(.15,1.15,d)).mul(float(.7).add(sin(t.mul(5)).mul(.3))))
+    vLight.assign(hazeTSL(probes,p).g.mul(.3).add(speckTSL(p).mul(.05)).mul(smoothstep(3,10,d).oneMinus()).mul(smoothstep(.15,1.15,d)).mul(float(.7).add(sin(t.mul(5)).mul(.3))))
     const pointSize=clamp(float(3.6).div(max(.15,d)),1.3,6)
     const clip=cameraProjectionMatrix.mul(cameraViewMatrix.mul(vec4(p,1)))
     const offset=positionGeometry.xy.mul(pointSize).mul(2).div(viewportSize).mul(clip.w)

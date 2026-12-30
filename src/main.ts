@@ -13,6 +13,7 @@ import { lightMaterials } from './materials'
 import { brightness, dimming, loadProbes, syncFlicker } from './probes'
 import { optics } from './optics'
 import { walker } from './walk'
+import { photography } from './photo'
 import { dust } from './dust'
 import { doorWalls } from './doorWalls'
 import { createStage } from './stage'
@@ -97,7 +98,8 @@ async function boot() {
   ui.bindPerf(()=>perf.toggle())
   document.getElementById('toggleStats')!.onclick=()=>ui.togglePerf()
   ui.syncPerf(showPerf)
-  const walk=walker(canvas,camera,ui,doors,bag,moving,avatar)
+  const photo=photography(renderer,camera,film,avatar)
+  const walk=walker(canvas,camera,ui,doors,bag,moving,photo,avatar)
   const friends=isMobile?undefined:together(moving.friends,doors,walk.tread)
   // Up in the open there are no lamps to fail.
   const flick=top?()=>{}:(level?blackouts:flickerer)(Math.random,matchMedia('(prefers-reduced-motion: reduce)').matches,walk.buzz)
@@ -112,6 +114,7 @@ async function boot() {
     camera.fov=camera.aspect<1
       ? T.MathUtils.clamp(68+(1-camera.aspect)*28,67,84)
       : T.MathUtils.clamp(68-(camera.aspect-1)*9,52,67)
+    photo.plain=camera.fov
     camera.updateProjectionMatrix()
     const auto=Math.min(isMobile?1.35:1.6,devicePixelRatio,Math.sqrt((isMobile?1250000:3500000)/(vw*vh)))
     const scale=(!isMobile && perf.pixelRatio) || Math.max(Math.min(auto,.7),auto*Math.sqrt(pace.share))
@@ -168,6 +171,7 @@ async function boot() {
       }
       walk.hunted=perf.hunted
       const speed=walk.update(dt,elapsed)
+      photo.aim(dt)
       friends?.(dt,walk.at)
       if(avatar)avatar.light=T.MathUtils.damp(avatar.light,brightness(probes,avatar.root.position.x,avatar.root.position.z,avatar.root.position.y)*dimming(avatar.root.position.y),6,dt)
       film.tape=perf.tape
@@ -176,6 +180,7 @@ async function boot() {
       else{
         cull()
         film.draw(elapsed,speed)
+        photo.after(dt)
         made=0
       }
       perf.end(now,!made)
@@ -183,7 +188,7 @@ async function boot() {
     requestAnimationFrame(frame)
   }
   // For scripts that measure or look at the page; not in the built site.
-  if(import.meta.env.DEV)Object.assign(window,{game:{renderer,camera,scene,film,walk,perf,relayout}})
+  if(import.meta.env.DEV)Object.assign(window,{game:{renderer,camera,scene,film,walk,photo,perf,relayout}})
   frame(prev)
   ui.progress(100)
   ui.ready()

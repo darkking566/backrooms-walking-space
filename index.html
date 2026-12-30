@@ -318,6 +318,8 @@
     <span class="walkOnly"><kbd>C</kbd><span lang="zh-Hant">蹲下</span><span lang="en">Crouch</span></span>
     <span class="walkOnly"><kbd>E</kbd><span lang="zh-Hant">拿起東西</span><span lang="en">Pick up</span></span>
     <span class="walkOnly"><kbd>B</kbd><span lang="zh-Hant">背包</span><span lang="en">Bag</span></span>
+    <span class="walkOnly"><kbd>K</kbd><span lang="zh-Hant">相機</span><span lang="en">Camera</span></span>
+    <span class="walkOnly"><kbd>L</kbd><span lang="zh-Hant">相簿</span><span lang="en">Album</span></span>
     <span class="zoomHint"><kbd lang="zh-Hant">滾輪</kbd><kbd lang="en">Wheel</kbd><span lang="zh-Hant">縮放</span><span lang="en">Zoom</span></span>
     <span><kbd>VRM</kbd><span lang="zh-Hant">拖入更換</span><span lang="en">Drop to change</span></span>
     <span class="walkOnly"><kbd>R</kbd><span lang="zh-Hant">重新開始</span><span lang="en">Restart</span></span>
@@ -332,6 +334,9 @@
     <div id="stick" role="presentation"><div id="stickKnob"></div></div>
     <div id="touchActions">
       <div class="touch-row">
+        <button id="btnCamera" class="touch-btn" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.500"/></svg>
+        </button>
         <button id="btnBag" class="touch-btn" type="button">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6V4.5a3 3 0 0 1 6 0V6M6 21h12a1 1 0 0 0 1-1v-9a5 5 0 0 0-5-5h-4a5 5 0 0 0-5 5v9a1 1 0 0 0 1 1zM8.500 21v-6h7v6M9 10.500h6"/></svg>
         </button>
@@ -368,6 +373,56 @@
       <button id="bagBack" type="button"><kbd>Esc</kbd><span class="in-found"><span lang="zh-Hant">放回去</span><span lang="en">Put it back</span></span><span class="in-held"><span lang="zh-Hant">收回背包</span><span lang="en">Back in the bag</span></span><span class="in-bag"><span lang="zh-Hant">收起背包</span><span lang="en">Close the bag</span></span></button>
       <span id="bagHint" class="in-look"><span lang="zh-Hant">拖曳轉動・滾輪拉近</span><span lang="en">Drag to turn · Scroll to zoom</span></span>
     </div>
+  </dialog>
+  <div id="finder">
+    <div class="photoFrame">
+      <svg class="thirds" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M33.33 0V100M66.67 0V100M0 33.33H100M0 66.67H100"/></svg>
+      <svg class="golden" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M38.2 0V100M61.8 0V100M0 38.2H100M0 61.8H100"/></svg>
+      <svg class="cross" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M50 0V100M0 50H100"/></svg>
+      <svg class="diagonal" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0L100 100M100 0L0 100"/></svg>
+      <div id="photoLevel"></div>
+    </div>
+    <div id="photoFocus"></div>
+    <div id="photoKeys"><kbd>K</kbd><span lang="zh-Hant">收起相機</span><span lang="en">Put away</span><br><kbd>Space</kbd><span lang="zh-Hant">左鍵・快門</span><span lang="en">Left click · Shutter</span><br><kbd lang="zh-Hant">右鍵</kbd><kbd lang="en">Right</kbd><span lang="zh-Hant">按住鎖定對焦與曝光</span><span lang="en">Hold to lock focus and exposure</span><br><kbd>1–8</kbd><span lang="zh-Hant">選滾輪要調什麼</span><span lang="en">What the wheel turns</span><br><kbd>F</kbd><span lang="zh-Hant">閃光燈</span><span lang="en">Flash</span> <kbd>G</kbd><span lang="zh-Hant">驅動</span><span lang="en">Drive</span> <kbd>X</kbd><span lang="zh-Hant">輔助顯示</span><span lang="en">Assist</span><br><kbd>T</kbd><span lang="zh-Hant">全部設定</span><span lang="en">All settings</span> <kbd>L</kbd><span lang="zh-Hant">相簿</span><span lang="en">Album</span></div>
+    <canvas id="photoGraph" width="160" height="72" aria-hidden="true"></canvas>
+    <div id="photoTold" role="status"></div>
+    <div id="photoDial"></div>
+    <div id="photoLine"></div>
+  </div>
+  <button id="photoThumb" type="button" aria-label="相簿 Album"><img alt=""></button>
+  <div id="photoButtons">
+    <button id="photoAway" type="button"><span lang="zh-Hant">收起</span><span lang="en">Close</span></button>
+    <button id="photoFlash" type="button"><span lang="zh-Hant">閃光</span><span lang="en">Flash</span></button>
+    <button id="photoShutter" type="button" aria-label="快門 Shutter"></button>
+    <button id="photoSettings" type="button"><span lang="zh-Hant">設定</span><span lang="en">Settings</span></button>
+    <button id="photoAlbum" type="button"><span lang="zh-Hant">相簿</span><span lang="en">Album</span></button>
+  </div>
+  <div id="photoPanel" role="region" aria-label="相機設定 Camera settings">
+    <div id="photoTabs" role="tablist"></div>
+    <div id="photoRows"></div>
+    <div id="photoFoot">
+      <button id="photoDevelop" type="button"><span lang="zh-Hant">重新沖洗上一張</span><span lang="en">Develop last shot again</span></button>
+      <button id="photoReprint" type="button"><span lang="zh-Hant">另存成新照片</span><span lang="en">Save as a new photo</span></button>
+      <button data-bank="use 1" type="button"><span lang="zh-Hant">套用 C1</span><span lang="en">Use C1</span></button>
+      <button data-bank="keep 1" type="button"><span lang="zh-Hant">存到 C1</span><span lang="en">Keep C1</span></button>
+      <button data-bank="use 2" type="button"><span lang="zh-Hant">套用 C2</span><span lang="en">Use C2</span></button>
+      <button data-bank="keep 2" type="button"><span lang="zh-Hant">存到 C2</span><span lang="en">Keep C2</span></button>
+      <button data-bank="use 3" type="button"><span lang="zh-Hant">套用 C3</span><span lang="en">Use C3</span></button>
+      <button data-bank="keep 3" type="button"><span lang="zh-Hant">存到 C3</span><span lang="en">Keep C3</span></button>
+      <button id="photoReset" type="button"><span lang="zh-Hant">全部重設</span><span lang="en">Reset all</span></button>
+      <button id="photoClose" type="button"><span lang="zh-Hant">關閉</span><span lang="en">Close</span></button>
+    </div>
+  </div>
+  <dialog id="album" aria-label="相簿 Album" data-view="all">
+    <div id="albumBar">
+      <button id="albumBack" type="button"><span lang="zh-Hant">返回</span><span lang="en">Back</span></button>
+      <a id="albumSave" class="one"><span lang="zh-Hant">下載</span><span lang="en">Download</span></a>
+      <button id="albumDelete" class="one" type="button"></button>
+      <span id="albumData" class="one"></span>
+    </div>
+    <p id="albumEmpty"><span lang="zh-Hant">還沒有照片。按 K 拿起相機。</span><span lang="en">No photos yet. Press K to raise the camera.</span></p>
+    <div id="albumGrid" class="all"></div>
+    <img id="albumBig" class="one" alt="">
   </dialog>
   <div id="end" role="dialog" aria-modal="true" aria-labelledby="endTitle" aria-describedby="endNote endStats">
     <h1 id="endTitle"><span class="if-out"><span lang="zh-Hant">你離開了 Level 0</span><span lang="en">You left Level 0</span></span><span class="if-fell"><span lang="zh-Hant">你掉進了深坑</span><span lang="en">You fell into a pit</span></span><span class="if-level1"><span lang="zh-Hant">你到了 Level 1</span><span lang="en">You reached Level 1</span></span><span class="if-red"><span lang="zh-Hant">紅室留下了你</span><span lang="en">The Red Room kept you</span></span><span class="if-shock"><span lang="zh-Hant">你踩進了帶電的水</span><span lang="en">You stepped into live water</span></span><span class="if-next"><span lang="zh-Hant">你離開了 Level 1</span><span lang="en">You left Level 1</span></span><span class="if-puddle"><span lang="zh-Hant">那不是水窪</span><span lang="en">That was no puddle</span></span><span class="if-void"><span lang="zh-Hant">你掉出了頂層</span><span lang="en">You fell off the top</span></span><span class="if-level4"><span lang="zh-Hant">你打開了紫色的門</span><span lang="en">You opened the purple door</span></span><span class="if-caught"><span lang="zh-Hant">它追上你了</span><span lang="en">It caught up with you</span></span></h1>

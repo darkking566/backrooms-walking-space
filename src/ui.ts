@@ -12,10 +12,10 @@ const messages={
     framesOff:'關',
     lookPlain:'一般',lookTape:'錄影帶',
     huntOff:'關',huntOn:'開',
-    touch:{bag:'背包',crouch:'蹲下',mute:'靜音',restart:'重新開始',perf:'效能'},
+    touch:{bag:'背包',camera:'相機',crouch:'蹲下',mute:'靜音',restart:'重新開始',perf:'效能'},
     rooms:'無盡的黃色房間。',halls:'無盡的混凝土大廳，燈會突然全滅。',roof:'露天的頂層，四周是虛空。',
     touchCanvas:'目標是找到出口。左側搖桿移動，拖曳畫面環顧。',
-    canvas:'目標是找到出口。點擊開始，滑鼠環顧。WASD 移動、Shift 跑步、C 蹲下、E 拿起東西、B 打開背包、V 切換第一人稱、第三人稱與直播、N 校正臉部正面、R 重新開始、M 靜音、P 效能、H 操作說明、Esc 釋放滑鼠。拖入 VRM 檔可更換角色。',
+    canvas:'目標是找到出口。點擊開始，滑鼠環顧。WASD 移動、Shift 跑步、C 蹲下、E 拿起東西、B 打開背包、K 拿起相機、L 相簿、V 切換第一人稱、第三人稱與直播、N 校正臉部正面、R 重新開始、M 靜音、P 效能、H 操作說明、Esc 釋放滑鼠。拖入 VRM 檔可更換角色。',
     title:'貝克潤 ｜ Level ',
     webgpu:'無法啟動 WebGPU。請使用支援 WebGPU 的瀏覽器並開啟硬體加速。',
     lost:'準備畫面時與顯示卡的連線中斷，請重新整理。',
@@ -26,10 +26,10 @@ const messages={
     framesOff:'Off',
     lookPlain:'Plain',lookTape:'Video tape',
     huntOff:'Off',huntOn:'On',
-    touch:{bag:'Bag',crouch:'Crouch',mute:'Mute',restart:'Restart',perf:'Stats'},
+    touch:{bag:'Bag',camera:'Camera',crouch:'Crouch',mute:'Mute',restart:'Restart',perf:'Stats'},
     rooms:'Endless yellow rooms. ',halls:'Endless concrete halls, where all the lamps may go out. ',roof:'The open top storey, with the void all round it. ',
     touchCanvas:'Find the exit. Move with the left stick and drag to look around.',
-    canvas:'Find the exit. Click to start. Look around with the mouse. Use WASD to move, Shift to run, C to crouch, E to pick things up, B to open the bag, V to cycle through first-person, third-person and stream modes, N to recenter your face, R to restart, M to mute, P to toggle stats, H to show controls, and Esc to release the mouse. Drop a VRM file to change avatars.',
+    canvas:'Find the exit. Click to start. Look around with the mouse. Use WASD to move, Shift to run, C to crouch, E to pick things up, B to open the bag, K to raise the camera, L for its album, V to cycle through first-person, third-person and stream modes, N to recenter your face, R to restart, M to mute, P to toggle stats, H to show controls, and Esc to release the mouse. Drop a VRM file to change avatars.',
     title:'Level ',
     webgpu:'WebGPU could not start. Use a WebGPU-capable browser with hardware acceleration enabled.',
     lost:'The graphics context was lost during startup. Reload the page to try again.',
@@ -63,6 +63,7 @@ export function roomUI(){
     byId('huntOff').textContent=text.huntOff
     byId('huntOn').textContent=text.huntOn
     byId('btnBag').setAttribute('aria-label',text.touch.bag)
+    byId('btnCamera').setAttribute('aria-label',text.touch.camera)
     byId('btnCrouch').setAttribute('aria-label',text.touch.crouch)
     byId('btnMute').setAttribute('aria-label',text.touch.mute)
     byId('btnRestart').setAttribute('aria-label',text.touch.restart)

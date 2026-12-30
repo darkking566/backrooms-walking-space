@@ -90,6 +90,8 @@ export function optics(renderer:WebGPURenderer,camera:T.PerspectiveCamera,scene:
   const timeU=uniform(0)
   const motionU=uniform(0)
   const exposureU=uniform(1.08)
+  // The shutter: at most this share of the way between two frames, seconds open, and pixels of blur.
+  const plainShutter=[.72,.006,11] as const, shutterU=uniform(new T.Vector3(...plainShutter))
   // How thick the fog of Level 1 is just now: what it hides has no dark corners.
   const veilU=uniform(0)
   const upU=uniform(new T.Vector3())
@@ -473,11 +475,11 @@ export function optics(renderer:WebGPURenderer,camera:T.PerspectiveCamera,scene:
   const expose=Fn(([u,pos,center]:[any,any,any])=>{
     const before=previousClip(cameraWorld.mul(vec4(pos,1)).xyz)
     const velocity=u.sub(before.xy.div(before.w).mul(.5).add(.5))
-    const smear=velocity.mul(min(.72,float(.006).div(max(.001,deltaU)))).toVar()
+    const smear=velocity.mul(min(shutterU.x,shutterU.y.div(max(.001,deltaU)))).toVar()
     const extent=length(smear.div(px))
     const out=center.toVar()
     If(extent.greaterThanEqual(1).and(before.w.greaterThanEqual(.01)),()=>{
-      smear.mulAssign(min(1,float(11).div(extent)))
+      smear.mulAssign(min(1,shutterU.z.div(extent)))
       const sum=vec3(0).toVar()
       const n=float(0).toVar()
       const invPosZ=float(1).div(pos.z.negate())
@@ -572,13 +574,15 @@ export function optics(renderer:WebGPURenderer,camera:T.PerspectiveCamera,scene:
   })())
 
   let taaIndex=0, taaFrame=0, resetTAA=true
+  // The walker's own camera takes over the last step while it is held up.
+  let develop:(()=>void)|undefined
 
   function renderWorld() {
     drawnFrom.copy(camera.matrixWorld)
     drawAvatarShadow?.()
     // During a fade, leave the VRM in its shadow scene until the
     // unobstructed room has been drawn from this same viewpoint.
-    const fading=avatar && player?.visible && fade && avatar.opacity<1
+    const fading=avatar && player?.visible && fade && avatar.opacity<1 && !develop
     if(player && !fading)scene.add(player)
     const pe=camera.projectionMatrix.elements
     projScale.value.set(camera.projectionMatrixInverse.elements[0],camera.projectionMatrixInverse.elements[5])
@@ -642,11 +646,26 @@ export function optics(renderer:WebGPURenderer,camera:T.PerspectiveCamera,scene:
       ;(src===radiance?blurFirst:blurNext).render(renderer)
       src=rt
     }
+    if(develop&&output===null)return develop()
     renderer.setRenderTarget(output)
     film.render(renderer)
   }
 
   return {
+    // What src/photoLens.ts needs to make its own picture of a frame.
+    parts:{point,expose,contact,readLinearZ,quad,haze:sampleBilateralVolume,scene:sceneHDR,glow:blurTex,size:keptRes,moving:hasMotionU,shutter:shutterU,veil:veilU,shoulder},
+    set develop(fn:(()=>void)|undefined){
+      develop=fn
+      if(!fn)shutterU.value.set(...plainShutter)
+    },
+    // The same moment once more, sampled elsewhere within each pixel.
+    again(){
+      const t=timeU.value
+      timeU.value=t+.013*(taaFrame%16+1)
+      resetTAA=true
+      renderWorld()
+      timeU.value=t
+    },
     set tape(on:boolean){tapeU.value=Number(on)},
     // How many pixels are drawn; the canvas may have more.
     get drawn(){return `${res.value.x}×${res.value.y}`},
@@ -720,7 +739,7 @@ export function optics(renderer:WebGPURenderer,camera:T.PerspectiveCamera,scene:
     between(t:number){
       const a=drawnFrom.elements, b=camera.matrixWorld.elements
       const moved=Math.hypot(a[12]-b[12],a[13]-b[13],a[14]-b[14]), facing=a[8]*b[8]+a[9]*b[9]+a[10]*b[10]
-      if(resetTAA||player?.visible||moved>.25||facing<Math.cos(.14))return false
+      if(develop||resetTAA||player?.visible||moved>.25||facing<Math.cos(.14))return false
       toNow.value.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(drawnFrom)
       grainU.value=t
       between.value=1

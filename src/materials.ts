@@ -11,6 +11,7 @@ import { grains, scuffMap, surface } from './surface'
 import { avatarVisibility } from './avatarShadow'
 import { dryCarpet, glimmer, height, redSign, thickCarpet } from './here'
 import { sun, sunTSL } from './sun'
+import { flashTSL, glintTSL } from './flash'
 import { wetTSL } from './mirror'
 
 // Pixels that are drawn smaller than they are shown pick blurred textures. This
@@ -96,6 +97,8 @@ class RoomLightingModel extends PhysicalLightingModel {
     if(this.made==='floor')builder.context.radiance.mulAssign(clamp(builder.context.iblIrradiance.g.div(LIT),0,1).mul(.4))
     // Elsewhere they take on the colour of the light: red in the red room, gone in the dark.
     else if(this.made==='paint'||this.made==='water'||this.made==='puddle'||this.made==='concrete'||this.made==='slick')builder.context.radiance.mulAssign(clamp(builder.context.iblIrradiance.div(LIT),0,1))
+    builder.context.iblIrradiance.addAssign(flashTSL(positionWorld,normalWorld))
+    builder.context.radiance.addAssign(glintTSL())
     super.indirectSpecular(builder)
   }
 }

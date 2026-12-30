@@ -7,6 +7,7 @@ import type { satchel } from './bag'
 import { carpetAt, exit, groundAt, half, hazardAt, inGlimmer, inWater, manilaTable, pitAt, pitDepth, sceneAt, spawn as start, steep } from './here'
 import { level as floor, top } from './level'
 import type { alive } from './alive'
+import type { photography } from './photo'
 import type { Ending, roomUI } from './ui'
 import type { createAvatar } from './avatar'
 import { chaseCamera } from './chase'
@@ -32,7 +33,7 @@ function constrain(p:T.Vector2) {
   }
 }
 
-export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:ReturnType<typeof roomUI>,doors:ReturnType<typeof doorWalls>,bag:ReturnType<typeof satchel>,moving:Awaited<ReturnType<typeof alive>>,avatar?:ReturnType<typeof createAvatar>) {
+export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:ReturnType<typeof roomUI>,doors:ReturnType<typeof doorWalls>,bag:ReturnType<typeof satchel>,moving:Awaited<ReturnType<typeof alive>>,photo:ReturnType<typeof photography>,avatar?:ReturnType<typeof createAvatar>) {
   const chase=chaseCamera(canvas,camera)
   const cam=avatar?.cam
   const player=avatar?.root??new T.Object3D()
@@ -87,8 +88,9 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
     }
   }
   function move(dx:number,dy:number) {
-    aim-=clamp(dx,-350,350)*.00192
-    tilt=clamp(tilt-clamp(dy,-350,350)*.00192,-1.08,.42)
+    const k=.00192*photo.slow
+    aim-=clamp(dx,-350,350)*k
+    tilt=clamp(tilt-clamp(dy,-350,350)*k,-1.08,.42)
   }
   const locked=()=>document.pointerLockElement===canvas
   function begin(){
@@ -113,7 +115,26 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
   moving.on.step=(x,z)=>audio.tread(x,z)
   bag.on.tap=()=>audio.tap()
   bag.on.rustle=()=>audio.rustle()
+  photo.on.sound=which=>audio.camera(which)
+  photo.on.toggle=up=>{
+    begin()
+    if(!up)help(!locked())
+  }
+  let shotLock=false
+  photo.on.album=open=>{
+    clear()
+    if(open){
+      shotLock=locked()
+      help(false)
+      if(shotLock)document.exitPointerLock()
+      return
+    }
+    canvas.focus()
+    help(!locked()&&!photo.raised)
+    if(shotLock)try {void canvas.requestPointerLock?.()?.catch(()=>{})} catch { /* click again */ }
+  }
   bag.on.toggle=open=>{
+    if(open)photo.lower()
     begin()
     clear()
     if(open){
@@ -129,6 +150,7 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
   }
   function finish(how:Ending){
     done=true
+    photo.lower()
     clear()
     if(locked())document.exitPointerLock()
     if(how==='out')audio.door()
@@ -136,6 +158,7 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
   }
   function restart(){
     bag.reset()
+    photo.lower()
     pos.set(start.x,start.z)
     aim=yaw=start.yaw
     tilt=pitch=start.pitch
@@ -173,6 +196,7 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
       return
     }
     chase.nextMode()
+    if(chase.streaming)photo.lower()
     help(!locked() || chase.streaming)
     // FPS and TPS share the same movement axes and pointer lock.
     if(!chase.firstPerson && !chase.streaming)return
@@ -199,7 +223,7 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
     if(chase.streaming || locked())resetPointer()
     else clear()
     if(chase.streaming && locked())document.exitPointerLock()
-    help(!locked()&&!bag.open)
+    help(!locked()&&!bag.open&&!photo.raised&&!photo.album)
   })
   window.addEventListener('blur',()=>{clear();audio.pause()})
   window.addEventListener('focus',()=>{if(running)audio.start()})
@@ -218,7 +242,7 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
       }
       return
     }
-    if(event.button!==0)return
+    if(photo.button(event,locked())||event.button!==0)return
     dragging=true
     begin()
     canvas.focus()
@@ -267,6 +291,8 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
     stick.addEventListener('pointercancel',endStick)
   }
 
+  // While one button is down, others arrive as mouse events only.
+  window.addEventListener('mouseup',e=>photo.release(e))
   window.addEventListener('pointerup',()=>{dragging=false})
   window.addEventListener('mousemove',e=>{
     if(!chase.streaming && (locked()||dragging))move(e.movementX,e.movementY)
@@ -282,15 +308,18 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
     btnMute.setAttribute('aria-pressed',String(muted))
   })
   btnRestart?.addEventListener('click',restart)
+  document.getElementById('btnCamera')!.onclick=()=>{if(!pit&&!done&&!chase.streaming)photo.toggle()}
   document.getElementById('btnBag')!.onclick=()=>{if(!pit&&!done)bag.toggle()}
   document.getElementById('again')!.onclick=restart
   window.addEventListener('keydown',e=>{
     if(e.metaKey||e.ctrlKey||e.altKey||e.repeat||!document.body.classList.contains('ready'))return
-    if(e.target instanceof HTMLSelectElement && e.code.startsWith('Arrow'))return
+    if((e.target instanceof HTMLSelectElement || e.target instanceof HTMLInputElement) && e.code.startsWith('Arrow'))return
     if(e.code==='KeyH'){document.body.classList.toggle('help'); return}
     if(e.code==='KeyM'){const muted=audio.toggle();btnMute?.setAttribute('aria-pressed',String(muted));return}
     if(done){if(e.code==='KeyR')restart();return}
-    if((bag.open||!chase.streaming&&!pit)&&bag.key(e))return
+    if((bag.open||!chase.streaming&&!pit&&!photo.album)&&bag.key(e))return
+    if((photo.album||!chase.streaming&&!pit)&&photo.key(e))return
+    if(photo.album)return
     if(e.code==='KeyP'){ui.togglePerf();return}
     if(e.code==='Escape'){clear();help(true);return}
     if(e.code==='KeyV'){nextMode();return}
@@ -305,6 +334,7 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
     begin()
   })
   window.addEventListener('keyup',e=>{
+    photo.keyUp(e.code)
     if(keys.delete(e.code) && isMovementKey(e.code))heldYaw=undefined
   })
   const down=(code:string)=>Number(keys.has(code))
@@ -324,7 +354,7 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
     const viewYaw=heldYaw??(streaming?chase.viewYaw:yaw)
     const sin=Math.sin(viewYaw),cos=Math.cos(viewYaw)
     target.set(strafe*cos-forward*sin,-forward*cos-strafe*sin)
-    if(pit)target.set(0,0)
+    if(pit||photo.fixed)target.set(0,0)
     if(target.lengthSq()>0)target.normalize().multiplyScalar(pace*moveScale)
     // Brake for tight cuts, then accelerate out of the planted step.
     // Retain side/back steps across a switch without forcing a U-turn.
@@ -356,7 +386,10 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
     }
     if(!pit&&!done){
       pit=pitAt(pos.x,pos.y)
-      if(pit)audio.fall()
+      if(pit){
+        photo.lower()
+        audio.fall()
+      }
     }
     if(pit){
       falling+=dt
@@ -417,7 +450,7 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
     doors.update(dt,pos.x,pos.y)
     if(moving.update(dt,t,pos.x,pos.y,chase.viewYaw,hunted&&running&&!done&&!pit))finish('caught')
     camera.updateMatrixWorld()
-    bag.update(dt,pos.x,pos.y,!done&&!pit&&!chase.streaming)
+    bag.update(dt,pos.x,pos.y,!done&&!pit&&!chase.streaming&&!photo.raised)
     audio.position(pos.x,pos.y,chase.viewYaw)
     const blend=chase.blend
     if(avatar){
