@@ -8,7 +8,8 @@ import type { StepCycle } from './steps'
 import { puppet, type StreamPose } from './puppet'
 import { webcam } from './webcam'
 
-const sample='AvatarSample_L.vrm'
+// AvatarSample_L.vrm, packed by scripts/avatar.py.
+const sample='avatar.bin'
 
 async function parse(data:ArrayBuffer){
   // A dropped VRM is self-contained. Don't resolve external glTF resources.
@@ -95,11 +96,11 @@ export function createAvatar(){
 
   async function load(file?:File){
     const id=++request
-    if(file)message(zh()?'正在載入 VRM…':'Loading VRM…')
+    message(zh()?'正在載入 VRM…':'Loading VRM…')
     try{
       const data=file?await file.arrayBuffer():await fetch(import.meta.env.BASE_URL+sample).then(r=>{
-        if(!r.ok)throw new Error(r.statusText)
-        return r.arrayBuffer()
+        if(!r.ok||!r.body)throw new Error(r.statusText)
+        return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
       })
       if(id!==request)return
       const next=await parse(data)
@@ -117,7 +118,7 @@ export function createAvatar(){
       current=next
       root.add(next.vrm.scene)
       reset=true
-      if(file)message(file.name,2400)
+      message(file?.name??'',2400)
     }catch(error){
       if(id!==request)return
       console.warn('VRM load failed',error)
@@ -125,7 +126,10 @@ export function createAvatar(){
     }
   }
 
-  const ready=load()
+  // Fetched when it is first to be seen.
+  let ready:Promise<void>|undefined, loaded=false
+  const on={loaded:async()=>{}}
+  const start=()=>ready??=load().then(()=>on.loaded()).catch(error=>console.warn(error)).then(()=>{loaded=true})
   window.addEventListener('dragover',e=>{
     if(!e.dataTransfer?.types.includes('Files'))return
     e.preventDefault()
@@ -143,11 +147,11 @@ export function createAvatar(){
       message(zh()?'請拖入 .vrm 檔。':'Drop a .vrm file.',3500)
       return
     }
-    void ready.then(()=>load(file))
+    void start().then(()=>load(file))
   })
 
   return {
-    root,ready,key,softenOcclusion,previousPosition,opacity:1,light:.5,cam:webcam(),
+    root,on,start,get loaded(){return loaded},key,softenOcclusion,previousPosition,opacity:1,light:.5,cam:webcam(),
     restart(){reset=true},
     update(dt:number,t:number,steps:StepCycle,crouch:number,stream?:StreamPose){
       root.visible=!!current && this.opacity>0

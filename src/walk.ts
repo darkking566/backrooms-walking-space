@@ -51,7 +51,7 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
   let dragging=false, crouchToggle=false
   let lookPointerId:number|null=null, lookX=0, lookY=0
   let stickPointerId:number|null=null, stickX=0, stickY=0
-  let running=false
+  let running=false,fetching=false
   let done=false,leaving=false,time=0,walked=0
   // The pit being fallen into. With reduced motion the screen just goes dark.
   let pit:ReturnType<typeof pitAt>,falling=0,level=groundAt(start.x,start.z)
@@ -164,7 +164,13 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
     doors.reset()
   }
   function nextMode(){
-    if(!cam)return
+    if(!cam||!avatar)return
+    // The avatar comes first. More presses meanwhile change nothing.
+    if(!avatar.loaded){
+      if(!fetching)void avatar.start().then(nextMode)
+      fetching=true
+      return
+    }
     chase.nextMode()
     help(!locked() || chase.streaming)
     // FPS and TPS share the same movement axes and pointer lock.

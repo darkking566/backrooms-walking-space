@@ -14,7 +14,7 @@ The Manila Room follows [Manila Room](https://backrooms-wiki-cn.wikidot.com/mani
 
 ## Avatar
 
-`AvatarSample_L.vrm` by pixiv VRoid Project. See the model's embedded usage terms and [VRM Public License 1.0](https://vrm.dev/licenses/1.0/).
+`AvatarSample_L.vrm` by pixiv VRoid Project, with its pictures made smaller by `scripts/avatar.py` (`public/avatar.bin`). See the model's embedded usage terms and [VRM Public License 1.0](https://vrm.dev/licenses/1.0/).
 
 ## Webcam tracking
 

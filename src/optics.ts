@@ -668,6 +668,17 @@ export function optics(renderer:WebGPURenderer,camera:T.PerspectiveCamera,scene:
       drawnVP.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
       await gpuReady(renderer)
     },
+    // Sets the avatar up for drawing, without holding up the frames meanwhile.
+    async warm(){
+      if(!player)return
+      player.visible=true
+      player.updateMatrixWorld(true)
+      renderer.setRenderTarget(frame)
+      const compiled=renderer.compileAsync(player,camera,scene)
+      renderer.setRenderTarget(null)
+      player.visible=false
+      await compiled
+    },
     draw(t:number,motion:number){
       deltaU.value=t-timeU.value
       timeU.value=grainU.value=t

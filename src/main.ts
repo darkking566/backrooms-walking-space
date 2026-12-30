@@ -88,9 +88,9 @@ async function boot() {
   await illuminate(scene,renderer,i=>ui.progress(55+7*i))
   await releaseCompression()
   const particles=dust(scene,probes)
-  await avatar?.ready
   ui.progress(75)
   const film=optics(renderer,camera,scene,probes,avatar)
+  if(avatar)avatar.on.loaded=film.warm
   const pace=pacer()
   const perf=perfMonitor(renderer,showPerf,relayout,()=>film.drawn)
   ui.bindPerf(()=>perf.toggle())
