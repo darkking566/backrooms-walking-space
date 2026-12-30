@@ -1,5 +1,5 @@
 import { random } from './parts'
-import { carpetAt, isDark, lamps, nearManila, sounds } from './here'
+import { blocked, carpetAt, isDark, lamps, nearManila, sounds } from './here'
 import { levels } from './flicker'
 import { level as floor, top } from './level'
 
@@ -174,16 +174,35 @@ export class Soundscape {
     const {x,z}=near
     const d=away({x,z})
     if(d>16)return
-    const bus=this.pan(x,z), v=1/(1+d*d*.05)
-    bus.connect(this.master!)
+    const {bus,out}=this.place(x,z), v=1/(1+d*d*.05)
+    out.connect(this.master!)
     this.impact(5200,0,.22*v,.05,4,bus)
     if(level>.5)this.impact(2600,.02,.12*v,.16,9,bus)
   }
   private pan(x:number,z:number){
-    const {at}=this, dx=x-at.x, dz=z-at.z
-    const p=this.ctx!.createStereoPanner()
-    p.pan.value=.85*(dx*Math.cos(at.yaw)-dz*Math.sin(at.yaw))/Math.max(1,Math.hypot(dx,dz))
+    const {at}=this, dx=x-at.x, dz=z-at.z, sin=Math.sin(at.yaw), cos=Math.cos(at.yaw)
+    // Heard as by two ears, so that behind differs from in front. Loudness is up to the caller.
+    const p=this.ctx!.createPanner()
+    p.panningModel='HRTF'
+    p.rolloffFactor=0
+    // Close by it comes from all round rather than from one ear.
+    p.positionX.value=dx*cos-dz*sin
+    p.positionY.value=.6
+    p.positionZ.value=dx*sin+dz*cos
     return p
+  }
+  // The same for something in the rooms: what is behind a wall sounds dull.
+  private place(x:number,z:number){
+    const {at}=this, n=Math.ceil(Math.hypot(x-at.x,z-at.z)*4), p=this.pan(x,z)
+    let walls=0
+    // Not the last bit: many things stand against a wall, or in one.
+    for(let k=1;k<n-2;k++)if(blocked(at.x+(x-at.x)*k/n,1.5,at.z+(z-at.z)*k/n))walls++
+    const bus=this.ctx!.createBiquadFilter()
+    bus.type='lowpass'
+    bus.frequency.value=walls?650:20000
+    bus.Q.value=0
+    bus.connect(p)
+    return {bus,out:p}
   }
   // No voices or footsteps: only metal, doors, pipes and things that shift.
   private distant(){
@@ -227,9 +246,9 @@ export class Soundscape {
     sounds.forEach(({kind,x,z},i)=>{
       const d=Math.hypot(x-this.at.x,z-this.at.z)
       if(d>18||t<this.due[i])return
-      const bus=this.pan(x,z), level=ctx.createGain(), r=Math.random
+      const {bus,out}=this.place(x,z), level=ctx.createGain(), r=Math.random
       level.gain.value=(1-d/18)**1.5
-      bus.connect(level).connect(this.master!)
+      out.connect(level).connect(this.master!)
       const ring=(f:number,lag:number,v:number,length:number)=>{
         const tone=ctx.createOscillator(), g=ctx.createGain()
         tone.frequency.value=f

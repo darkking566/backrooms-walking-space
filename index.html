@@ -97,6 +97,9 @@
     .perf-scale select{color-scheme:dark;background:#252d28;color:#ffce91;border:1px solid #ffce9166;border-radius:4px;font:inherit;font-size:12px;font-weight:600;min-width:84px;padding:4px 6px;cursor:pointer}
     .perf-scale select:hover,.perf-scale select:focus-visible{border-color:#ffce91}
     .mobile .perf-scale{display:none}
+    #rec{display:none;position:fixed;right:max(34px,3vw);top:max(28px,3vh);font:700 22px/1 ui-monospace,Consolas,monospace;letter-spacing:.12em;color:#fff;text-shadow:2px 0 #f004,-2px 0 #00f4,0 0 6px #fff6;pointer-events:none}
+    #rec:before{content:'';display:inline-block;width:14px;height:14px;margin-right:10px;border-radius:50%;background:#e22;vertical-align:-1px}
+    .ready.tape:not(.ended,.bagOpen,.streaming) #rec{display:block}
     #goal{position:fixed;top:max(28px,calc(12px + env(safe-area-inset-top)));left:50%;transform:translateX(-50%);background:#111412ac;border:1px solid #ffffff30;border-radius:7px;padding:7px 14px;font-size:13px;letter-spacing:.06em;white-space:nowrap;pointer-events:none;font-variant-numeric:tabular-nums}
     #goal b{color:#7de2b1}
     body:not(.ready) #goal,.streaming:not(.help) #goal,.ended #goal{display:none}
@@ -266,7 +269,14 @@
         <option value="3">×4</option>
       </select>
     </label>
+    <label class="perf-scale"><span><span lang="zh-Hant">畫面風格</span><span lang="en">Look</span></span>
+      <select id="look">
+        <option id="lookPlain" value="">Plain</option>
+        <option id="lookTape" value="tape">Video tape</option>
+      </select>
+    </label>
   </div>
+  <div id="rec" aria-hidden="true">REC</div>
   <div id="cameraPanel">
     <span role="status" id="cameraStatus"></span>
     <button id="retryCamera" hidden><span lang="zh-Hant">重試</span><span lang="en">Retry</span></button>

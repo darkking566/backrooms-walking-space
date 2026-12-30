@@ -26,6 +26,16 @@ export function perfMonitor(renderer: WebGPURenderer, initialVisible: boolean, r
   extra.onchange = () => {
     try { localStorage.setItem(extraKey, extra.value) } catch { /* Use this page only. */ }
   }
+  const look = document.querySelector<HTMLSelectElement>('#look')!
+  const lookKey = 'backrooms.look'
+  try { look.value = localStorage.getItem(lookKey) ?? '' } catch { /* Storage may be blocked. */ }
+  if (look.selectedIndex < 0) look.selectedIndex = 0
+  const showLook = () => { document.body.classList.toggle('tape', look.value === 'tape') }
+  showLook()
+  look.onchange = () => {
+    showLook()
+    try { localStorage.setItem(lookKey, look.value) } catch { /* Use this page only. */ }
+  }
   const fpsEl = document.getElementById('perfFps')!
   const modeEl = document.getElementById('perfMode')!
   const frameEl = document.getElementById('perfFrame')!
@@ -151,6 +161,7 @@ export function perfMonitor(renderer: WebGPURenderer, initialVisible: boolean, r
     get pixelRatio() { return Number(ratio.value) },
     // How many frames to work out from each one drawn in full. Phones have no switch for it, so there it stays off.
     get extraFrames() { return isMobile ? 0 : Number(extra.value) },
+    get tape() { return look.value === 'tape' },
     setVisible(show: boolean) {
       visible = show
       syncVisibility()

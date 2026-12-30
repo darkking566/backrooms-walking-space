@@ -500,12 +500,37 @@ export function optics(renderer:WebGPURenderer,camera:T.PerspectiveCamera,scene:
     return clamp(f,0,1)
   })
 
+  // An old video tape: its lines waver, a band of noise creeps up it, colours run
+  // to the right and the picture is soft and washed out.
+  const tapeU=uniform(0), still=matchMedia('(prefers-reduced-motion: reduce)').matches
+  const line=()=>floor(stNode().y.mul(480)), beat=()=>still?float(0):floor(grainU.mul(30))
+  const band=()=>still?float(0):smoothstep(.035,0,abs(fract(stNode().y.sub(grainU.mul(.06))).sub(.5)))
+  const tapeWarp=()=>noise(vec2(line(),beat())).sub(.5).mul(float(.0007).add(band().mul(.012)))
+    .add(sin(stNode().y.mul(9).add(still?0:grainU.mul(1.3))).mul(.0006))
+  const tapeColour=(pixel:any,u:any)=>{
+    const run=vec3(0).toVar(), soft=vec3(0).toVar()
+    Loop(8,({i})=>{
+      const c=min(sceneHDR.sample(rtUV(u.sub(vec2(float(i).mul(.0017),0)))).level(lod0).rgb,vec3(4)).toVar()
+      run.addAssign(c)
+      If(i.lessThan(2),()=>{soft.addAssign(c)})
+    })
+    const weigh=vec3(.3,.59,.11), bright=mix(dot(pixel,weigh),dot(soft.mul(.5),weigh),.6)
+    return run.mul(bright.div(max(dot(run,weigh),.0001)))
+  }
+  const tapeFinish=(rgb:any)=>{
+    const speck=noise(vec2(floor(stNode().x.mul(210)),line().add(beat().mul(7)))).sub(.5)
+    const streak=smoothstep(.93,1,noise(vec2(floor(stNode().x.mul(40)).add(beat().mul(3)),line()))).mul(band())
+    const lines=sin(stNode().y.mul(480*Math.PI*2)).mul(.018)
+    return rgb.mul(.9).add(vec3(.045,.04,.055)).add(speck.mul(float(.05).add(band().mul(.16)))).add(streak.mul(.45)).add(lines)
+  }
+
   const film=quad(Fn(()=>{
     const st=stNode()
     const lens=st.mul(2).sub(1)
     const r2=dot(lens,lens)
     const warped=lens.mul(float(.935).add(r2.mul(.032)))
     const u=warped.mul(.5).add(.5).toVar()
+    If(tapeU.greaterThan(.5),()=>{u.x.addAssign(tapeWarp())})
     // In-between frame: find where each pixel stood in the last full one.
     If(between.greaterThan(.5),()=>{
       const want=u.toVar()
@@ -524,6 +549,7 @@ export function optics(renderer:WebGPURenderer,camera:T.PerspectiveCamera,scene:
     ).toVar()
     const p=point(u).toVar()
     If(hasMotionU.greaterThan(.5),()=>{pixel.assign(expose(u,p,pixel))})
+    If(tapeU.greaterThan(.5),()=>{pixel.assign(tapeColour(pixel,u))})
     pixel.assign(contact(pixel,u,p))
     const flare=blurTex[0].sample(uvRT).level(lod0).rgb.mul(.25)
       .add(blurTex[1].sample(uvRT).level(lod0).rgb.mul(.23))
@@ -540,7 +566,8 @@ export function optics(renderer:WebGPURenderer,camera:T.PerspectiveCamera,scene:
     const linearOut=max(tone,vec3(0))
     const encoded:any=sRGBTransferOETF(linearOut)
     const grain=noise(fragCoord().add(fract(grainU.mul(13)).mul(243))).sub(.5)
-    const finalRGB=encoded.add(grain.mul(float(.025).sub(luma.mul(.012))))
+    const finalRGB=encoded.add(grain.mul(float(.025).sub(luma.mul(.012)))).toVar()
+    If(tapeU.greaterThan(.5),()=>{finalRGB.assign(tapeFinish(finalRGB))})
     return vec4(finalRGB,1)
   })())
 
@@ -620,6 +647,7 @@ export function optics(renderer:WebGPURenderer,camera:T.PerspectiveCamera,scene:
   }
 
   return {
+    set tape(on:boolean){tapeU.value=Number(on)},
     // How many pixels are drawn; the canvas may have more.
     get drawn(){return `${res.value.x}×${res.value.y}`},
     resize(w:number,h:number,scale:number,out=scale) {

@@ -166,6 +166,7 @@ async function boot() {
       }
       const speed=walk.update(dt,elapsed)
       if(avatar)avatar.light=T.MathUtils.damp(avatar.light,brightness(probes,avatar.root.position.x,avatar.root.position.z,avatar.root.position.y)*dimming(avatar.root.position.y),6,dt)
+      film.tape=perf.tape
       perf.begin(now)
       if(made<perf.extraFrames&&film.between(elapsed))made++
       else{
