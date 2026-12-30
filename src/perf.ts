@@ -8,7 +8,7 @@ const GRAPH_W = 172
 const GRAPH_H = 26
 const REFRESH_MS = 200
 
-export function perfMonitor(renderer: WebGPURenderer, initialVisible: boolean, resize: () => void) {
+export function perfMonitor(renderer: WebGPURenderer, initialVisible: boolean, resize: () => void, drawn: () => string) {
   const root = document.getElementById('perf')!
   const toggle = document.getElementById('toggleStats')!
   const ratio = document.querySelector<HTMLSelectElement>('#pixelRatio')!
@@ -131,7 +131,8 @@ export function perfMonitor(renderer: WebGPURenderer, initialVisible: boolean, r
     const cw = renderer.domElement.width
     const ch = renderer.domElement.height
     const scale = cw / (window.visualViewport?.width ?? innerWidth)
-    resEl.textContent = `${cw}×${ch} · ${scale.toFixed(2)}×`
+    const shown = `${cw}×${ch}`, from = drawn()
+    resEl.textContent = (from === shown ? '' : from + ' → ') + `${shown} · ${scale.toFixed(2)}×`
 
     let peak = 33.4
     for (let i = 0; i < filled; i++) {

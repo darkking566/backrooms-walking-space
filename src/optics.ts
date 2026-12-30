@@ -14,6 +14,8 @@ import { level, top } from './level'
 import type { createAvatar } from './avatar'
 import { avatarShadowPass } from './avatarShadow'
 import { avatarFade } from './avatarFade'
+import { isMobile } from './device'
+import { sharper } from './materials'
 
 function makeTarget(useRG11B10:boolean, depthBuffer=false, alpha=false) {
   const rg11=!alpha && useRG11B10
@@ -24,17 +26,15 @@ function makeTarget(useRG11B10:boolean, depthBuffer=false, alpha=false) {
   })
 }
 
-// 8-sample Halton (2, 3) sub-pixel jitter sequence centered in [-0.5, +0.5] px.
-const HALTON:readonly [number,number][]=[
-  [.5-1/2, .5-1/3],
-  [.5-1/4, .5-2/3],
-  [.5-3/4, .5-1/9],
-  [.5-1/8, .5-4/9],
-  [.5-5/8, .5-7/9],
-  [.5-3/8, .5-2/9],
-  [.5-7/8, .5-5/9],
-  [.5-1/16, .5-8/9],
-]
+// Halton (2, 3) sub-pixel jitter sequence centered in [-0.5, +0.5] px.
+function halton(i:number,base:number){
+  let sum=0
+  for(let f=1/base;i;f/=base){
+    sum+=f*(i%base)
+    i=Math.floor(i/base)
+  }
+  return sum
+}
 
 export function optics(renderer:WebGPURenderer,camera:T.PerspectiveCamera,scene:T.Scene,probes:T.Data3DTexture,avatar?:ReturnType<typeof createAvatar>) {
   const useRG11B10=renderer.hasFeature('rg11b10ufloat-renderable')
@@ -71,6 +71,8 @@ export function optics(renderer:WebGPURenderer,camera:T.PerspectiveCamera,scene:
   const unproject=uniform(camera.projectionMatrixInverse)
   const jitterNDC=uniform(new T.Vector2(0,0))
   const taaResetU=uniform(1)
+  // The kept picture may be finer than what is drawn. The jitter in drawn pixels, y down.
+  const keptRes=uniform(new T.Vector2(1,1)), jitterPx=uniform(new T.Vector2())
   // The lens as it stood for the last full frame, from which in-between frames are worked out.
   const drawnFrom=new T.Matrix4(), drawnVP=new T.Matrix4()
   const cameraWorld=uniform(drawnFrom), toNow=uniform(new T.Matrix4()), between=uniform(0), grainU=uniform(0)
@@ -336,7 +338,7 @@ export function optics(renderer:WebGPURenderer,camera:T.PerspectiveCamera,scene:
     return c.div(max(float(1).sub(l),.001))
   }
   const sampleHistoryCatmullRom=(uvRT:any)=>{
-    const pos=uvRT.mul(res)
+    const pos=uvRT.mul(keptRes), px=keptRes.reciprocal()
     const tc1=floor(pos.sub(.5)).add(.5)
     const f=pos.sub(tc1)
     const f2=f.mul(f), f3=f2.mul(f)
@@ -405,6 +407,43 @@ export function optics(renderer:WebGPURenderer,camera:T.PerspectiveCamera,scene:
       })
     })
     return vec4(out,1)
+  })())
+
+  // The same, but onto a finer grid than was drawn: each frame's samples fall elsewhere
+  // in it, and count for as much as they lie near a pixel's middle.
+  const finerPass=quad(Fn(()=>{
+    const u=stNode(), at=vec2(u.x,u.y.oneMinus()).mul(res), ratio=keptRes.x.div(res.x)
+    const c0=at.sub(.5).sub(jitterPx).round().toVar()
+    const sum=vec3(0).toVar(), weight=float(0).toVar(), nearest=float(0).toVar()
+    const m1=vec3(0).toVar(), m2=vec3(0).toVar(), bestD=float(1e9).toVar(), best=vec2(0).toVar()
+    for(let y=-1;y<=1;y++)for(let x=-1;x<=1;x++){
+      const c=clamp(c0.add(vec2(x,y)),vec2(0),maxCoord), middle=c.add(.5).add(jitterPx).toVar()
+      const d=textureLoad(linearZ.texture,ivec2(c)).r
+      If(d.lessThan(bestD),()=>{
+        bestD.assign(d)
+        best.assign(middle)
+      })
+      const off=middle.sub(at).mul(ratio), w=exp(dot(off,off).mul(-1.1)).toVar()
+      const raw=tonemapTAA(taaCurTex.sample(c.add(.5).mul(px)).level(lod0).rgb).toVar(), cYCC=toYCoCg(raw)
+      sum.addAssign(raw.mul(w))
+      weight.addAssign(w)
+      nearest.assign(max(nearest,w))
+      m1.addAssign(cYCC)
+      m2.addAssign(cYCC.mul(cYCC))
+    }
+    const now=sum.div(max(weight,1e-4)).toVar(), out=now.toVar()
+    If(taaResetU.lessThan(.5),()=>{
+      const mean=m1.div(9), sigma=pow(max(m2.div(9).sub(mean.mul(mean)),vec3(0)),vec3(.5)).mul(1.25)
+      const bestU=rtUV(best.mul(px)).toVar()
+      const before=previousClip(cameraWorld.mul(vec4(bestU.mul(2).sub(1).mul(projScale).mul(bestD),bestD.negate(),1)).xyz)
+      const vel=bestU.sub(before.xy.div(max(before.w,.0001)).mul(.5).add(.5)), was=u.sub(vel)
+      If(was.x.greaterThan(0).and(was.y.greaterThan(0)).and(was.x.lessThan(1)).and(was.y.lessThan(1)).and(before.w.greaterThan(.01)),()=>{
+        const kept=clamp(toYCoCg(tonemapTAA(sampleHistoryCatmullRom(rtUV(was)))),mean.sub(sigma),mean.add(sigma))
+        const alpha=mix(.1,.24,clamp(length(vel.mul(keptRes)).mul(.25),0,1)).mul(nearest)
+        out.assign(fromYCoCg(mix(kept,toYCoCg(now),alpha)))
+      })
+    })
+    return vec4(untonemapTAA(out),1)
   })())
 
   const sampleBilateralVolume=Fn(([u,pz]:[any,any])=>{
@@ -518,7 +557,10 @@ export function optics(renderer:WebGPURenderer,camera:T.PerspectiveCamera,scene:
     projScale.value.set(camera.projectionMatrixInverse.elements[0],camera.projectionMatrixInverse.elements[5])
     currentVP.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
     hasMotionU.value=currentVP.equals(previous)?0:1
-    const [hx,hy]=HALTON[taaFrame++&7]
+    const ratio=keptRes.value.x/res.value.x, step=taaFrame++%Math.ceil(8*ratio*ratio)+1
+    const hx=.5-halton(step,2), hy=.5-halton(step,3)
+    jitterPx.value.set(hx,-hy)
+    sharper.value=ratio>1?-Math.log2(ratio)-1:0
     const jx=hx*2*px.value.x, jy=hy*2*px.value.y
     jitterNDC.value.set(jx,jy)
     pe[8]=jx; pe[9]=jy
@@ -560,7 +602,7 @@ export function optics(renderer:WebGPURenderer,camera:T.PerspectiveCamera,scene:
       taaResetU.value=resetTAA?1:0
       resetTAA=false
       renderer.setRenderTarget(histDst)
-      taaPass.render(renderer)
+      ;(keptRes.value.x>res.value.x?finerPass:taaPass).render(renderer)
       taaIndex=1-taaIndex
       radiance=histDst
     }
@@ -578,9 +620,15 @@ export function optics(renderer:WebGPURenderer,camera:T.PerspectiveCamera,scene:
   }
 
   return {
-    resize(w:number,h:number,scale:number) {
+    // How many pixels are drawn; the canvas may have more.
+    get drawn(){return `${res.value.x}×${res.value.y}`},
+    resize(w:number,h:number,scale:number,out=scale) {
       const width=Math.ceil(w*scale), height=Math.ceil(h*scale)
-      renderer.setSize(width,height,false)
+      // Not tried on phones.
+      const finer=!isMobile&&out>scale*1.05
+      const outW=finer?Math.ceil(w*out):width, outH=finer?Math.ceil(h*out):height
+      renderer.setSize(outW,outH,false)
+      keptRes.value.set(outW,outH)
       px.value.set(1/width,1/height)
       res.value.set(width,height)
       maxCoord.value.set(width-1,height-1)
@@ -588,8 +636,9 @@ export function optics(renderer:WebGPURenderer,camera:T.PerspectiveCamera,scene:
       aoRes.value.set(aoW,aoH)
       aoMaxCoord.value.set(aoW-1,aoH-1)
       aoRT.setSize(aoW,aoH)
-      for(const rt of [frame,linearZ,...mirrored?[mirrored]:[],...taaHistory])rt.setSize(width,height)
-      fade?.background.setSize(width,height)
+      for(const rt of [frame,linearZ,...mirrored?[mirrored]:[]])rt.setSize(width,height)
+      for(const rt of taaHistory)rt.setSize(outW,outH)
+      fade?.background.setSize(outW,outH)
       resetTAA=true
       const raysW=Math.ceil(width/4), raysH=Math.ceil(height/4)
       raysRes.value.set(raysW,raysH)

@@ -2,8 +2,8 @@ import * as T from 'three'
 import { EnvironmentNode, MeshStandardNodeMaterial, PhysicalLightingModel } from 'three/webgpu'
 import {
   abs, attribute, cross, dFdx, dFdy, dot, fwidth, int, inverseSqrt, normalViewGeometry, positionView, sign, cameraWorldMatrix, clamp, cos, diffuseColor, float, materialEmissive, materialEnvIntensity,
-  materialMetalness, materialRoughness, max, mix, normalView, normalWorld, normalWorldGeometry,
-  pmremTexture, positionViewDirection, positionWorld, pow4, roughness, select, sin, smoothstep, texture, time, transformNormalToView, uv, vec2, vec3
+  materialMetalness, materialRoughness, max, mix, normalMap, normalView, normalWorld, normalWorldGeometry,
+  pmremTexture, positionViewDirection, positionWorld, pow4, roughness, select, sin, smoothstep, texture, time, transformNormalToView, uniform, uv, vec2, vec3, vec4
 } from 'three/tsl'
 import { level } from './level'
 import { dimTSL, flickerTSL, irradianceTSL } from './probes'
@@ -12,6 +12,10 @@ import { avatarVisibility } from './avatarShadow'
 import { dryCarpet, glimmer, height, redSign, thickCarpet } from './here'
 import { sun, sunTSL } from './sun'
 import { wetTSL } from './mirror'
+
+// Pixels that are drawn smaller than they are shown pick blurred textures. This
+// picks them for the size they are shown at: src/optics.ts sets it.
+export const sharper=uniform(0)
 
 // Skip PMREM irradiance because RoomLightingModel replaces it with the
 // baked probe field on every surface.
@@ -53,7 +57,7 @@ const rippleTSL=(p:any):any=>{
 const grainTSL=():any=>{
   const at:any=attribute('grain','vec4').mul(32), look:any=attribute('look','vec4')
   const st:any=at.xy.mul(look.zw.mul(8)).add(vec2(7.31,3.17).mul(look.y)), layer=int(look.x.mul(255).add(.5))
-  const map=grains(), fine:any=(texture(map,st) as any).depth(layer), broad:any=(texture(map,st.mul(vec2(.17,.23))) as any).depth(layer)
+  const map=grains(), fine:any=(texture(map,st) as any).depth(layer).bias(sharper), broad:any=(texture(map,st.mul(vec2(.17,.23))) as any).depth(layer).bias(sharper)
   const width:any=at.zw.mul(.4).min(.007), left:any=at.zw.sub(abs(at.xy))
   const edge:any=smoothstep(vec2(0),width.max(.0001),left).oneMinus().mul(vec2(at.z.greaterThan(.0005).select(1,0),at.w.greaterThan(.0005).select(1,0)))
     .mul(clamp(width.mul(2).div(fwidth(at.xy).max(.00001)),0,1))
@@ -114,7 +118,9 @@ class RoomNodeMaterial extends MeshStandardNodeMaterial {
     this.side=source.side
     this.vertexColors=source.vertexColors
     this.userData={...source.userData}
-    const picture=source.emissiveMap&&texture(source.emissiveMap).rgb.mul(source.userData.atlasEmissive?attribute('emissiveGain','float'):float(source.emissiveIntensity))
+    if(this.map)this.colorNode=vec4(uniform(this.color),1).mul(texture(this.map).bias(sharper))
+    if(this.normalMap)this.normalNode=normalMap(texture(this.normalMap).bias(sharper),uniform(this.normalScale))
+    const picture=source.emissiveMap&&texture(source.emissiveMap).bias(sharper).rgb.mul(source.userData.atlasEmissive?attribute('emissiveGain','float'):float(source.emissiveIntensity))
     if(this.finish==='paint'&&!source.userData.paintEmissive){
       this.grain=grainTSL()
       this.normalNode=this.grain.normal
@@ -150,7 +156,7 @@ class RoomNodeMaterial extends MeshStandardNodeMaterial {
       const st=select(n.y.greaterThan(.62),p.xz,select(n.x.greaterThan(.7),p.zy,p.xy)).toVar()
       const broad=texture(this.aggregate,st.mul(vec2(.043,.031))).level(float(5)).g
       const middle=texture(this.aggregate,st.mul(.137).add(.37)).level(float(4)).g
-      const marks=texture(this.abrasions,st.mul(this.finish==='floor'?.21:.13)).r
+      const marks=texture(this.abrasions,st.mul(this.finish==='floor'?.21:.13)).bias(sharper).r
       const stain=smoothstep(.095,.121,broad.mul(.65).add(middle.mul(.35)))
       const floor=this.finish==='floor'
       // Wallpaper is grubby along the floor. In the texture this came back at every repeat up a high wall.
@@ -161,7 +167,7 @@ class RoomNodeMaterial extends MeshStandardNodeMaterial {
       if(floor){
         // Deeper pile: coarse tufts with dark gaps between them.
         const near=clamp(float(10).sub(p.xz.sub(vec2(redSign.x,redSign.z)).length()).div(6),0,1)
-        const tuft=smoothstep(.22,.4,texture(this.map!,p.xz.mul(.11)).g)
+        const tuft=smoothstep(.22,.4,texture(this.map!,p.xz.mul(.11)).bias(sharper).g)
         diffuseColor.rgb.mulAssign(mix(float(1),mix(float(.5),1.12,tuft),insideTSL(thickCarpet,p).max(near)))
       }
       diffuseColor.rgb.mulAssign(mix(float(1),marks,this.finish==='floor'?.4:.14))

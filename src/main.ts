@@ -92,7 +92,7 @@ async function boot() {
   ui.progress(75)
   const film=optics(renderer,camera,scene,probes,avatar)
   const pace=pacer()
-  const perf=perfMonitor(renderer,showPerf,relayout)
+  const perf=perfMonitor(renderer,showPerf,relayout,()=>film.drawn)
   ui.bindPerf(()=>perf.toggle())
   document.getElementById('toggleStats')!.onclick=()=>ui.togglePerf()
   ui.syncPerf(showPerf)
@@ -113,7 +113,9 @@ async function boot() {
     camera.updateProjectionMatrix()
     const auto=Math.min(isMobile?1.35:1.6,devicePixelRatio,Math.sqrt((isMobile?1250000:3500000)/(vw*vh)))
     const scale=(!isMobile && perf.pixelRatio) || Math.max(Math.min(auto,.7),auto*Math.sqrt(pace.share))
-    film.resize(vw,vh,Math.min(scale,maxTexDim/Math.max(vw,vh)))
+    const most=maxTexDim/Math.max(vw,vh)
+    // Fewer pixels than the screen shows are worked back up to it.
+    film.resize(vw,vh,Math.min(scale,most),Math.min(Math.max(scale,auto),most))
   }
   const width=innerWidth,height=innerHeight,dpr=devicePixelRatio
   layout()
@@ -175,6 +177,8 @@ async function boot() {
     }
     requestAnimationFrame(frame)
   }
+  // For scripts that measure or look at the page; not in the built site.
+  if(import.meta.env.DEV)Object.assign(window,{game:{renderer,camera,scene,film,walk,perf,relayout}})
   frame(prev)
   ui.progress(100)
   ui.ready()
