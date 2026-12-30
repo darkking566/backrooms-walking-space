@@ -2,12 +2,15 @@ import * as T from 'three'
 import { batchScene } from './batch'
 import { box, ball, paint, rod } from './parts'
 import { lightMaterials } from './materials'
-import { blocked, haunts, movers } from './here'
+import { blocked, groundAt, haunts, inManila, movers } from './here'
+import { hunter } from './hunt'
 import { inView } from './view'
 import type { View } from './kit'
 
 // Everything that moves: clock hands, the carousel, floating chairs, and a
-// figure that stands far off and is gone before you reach it.
+// figure that stands far off and is gone before you reach it. It may come after you
+// instead, if the player has chosen that: faster than a walk, slower than a run.
+const pace=2.6
 const still=matchMedia('(prefers-reduced-motion: reduce)').matches
 
 export async function alive(field:T.Data3DTexture,camera:T.PerspectiveCamera){
@@ -46,20 +49,30 @@ export async function alive(field:T.Data3DTexture,camera:T.PerspectiveCamera){
   group.traverse(o=>{o.frustumCulled=false})
   figure.visible=true
   let wait=40, seen=0, ready=false
+  const way=hunter()
+  // How long it has been coming, how far since its last footstep, and when to look for the way again.
+  let chasing=0, stride=0, look=0
+  const on={step:(_x:number,_z:number)=>{}}
+  const vanish=()=>{
+    figure.visible=false
+    chasing=0
+    wait=35+Math.random()*70
+  }
   const view:View={x:0,z:0,yaw:0,pitch:0,half:1}
   return {
-    group,
+    group,on,
     loaded(){
       ready=true
       figure.visible=false
       group.traverse(o=>{o.frustumCulled=true})
     },
     reset(){
-      figure.visible=false
+      vanish()
       wait=40
     },
-    update(dt:number,t:number,x:number,z:number,yaw:number){
-      if(!ready)return
+    // Tells whether the figure has caught the walker.
+    update(dt:number,t:number,x:number,z:number,yaw:number,hunted=false){
+      if(!ready)return false
       const me={x,z}
       Object.assign(view,{x:camera.position.x,z:camera.position.z,yaw,pitch:camera.rotation.x,half:Math.atan(Math.tan(T.MathUtils.degToRad(camera.fov/2))*camera.aspect)})
       for(const {g,m,reach} of parts){
@@ -71,22 +84,44 @@ export async function alive(field:T.Data3DTexture,camera:T.PerspectiveCamera){
         const away=Math.hypot(figure.position.x-x,figure.position.z-z), looking=inView(figure.position,view)
         if(looking)seen+=dt
         figure.rotation.y=Math.atan2(x-figure.position.x,z-figure.position.z)
-        if(away<8.5||away>34||seen>1.2&&!looking){
-          figure.visible=false
-          wait=35+Math.random()*70
-        }
+        if(chasing&&!hunted)vanish()
+        else if(chasing){
+          chasing+=dt
+          look-=dt
+          if(look<=0){
+            look=.3
+            // It never enters the Manila Room, and gives up after a while.
+            if(away>34||chasing>45||inManila(x,z)||!way.seek(figure.position,me)){
+              vanish()
+              return false
+            }
+          }
+          const {x:x0,z:z0}=figure.position
+          way.walk(figure.position,pace*dt)
+          figure.position.y=groundAt(figure.position.x,figure.position.z)
+          stride+=Math.hypot(figure.position.x-x0,figure.position.z-z0)
+          if(stride>.95){
+            stride=0
+            on.step(figure.position.x,figure.position.z)
+          }
+          return away<.75
+        }else if(hunted&&(away<8.5||seen>1.2)&&away<=34){
+          chasing=dt
+          look=stride=0
+        }else if(away<8.5||away>34||seen>1.2&&!looking)vanish()
       }else if((wait-=dt)<0){
         wait=2
         // On the open top of Level 1 there are none.
-        if(!haunts.length)return
+        if(!haunts.length)return false
         const h=haunts[Math.floor(Math.random()*haunts.length)], d=Math.hypot(h.x-x,h.z-z)
-        if(d<12||d>30||inView(h,view))return
+        if(d<12||d>30||inView(h,view))return false
         // Only where there is a clear line to it once you turn round.
-        for(let k=1;k<d*4;k++)if(blocked(x+(h.x-x)*k/(d*4),1.5,z+(h.z-z)*k/(d*4)))return
+        for(let k=1;k<d*4;k++)if(blocked(x+(h.x-x)*k/(d*4),1.5,z+(h.z-z)*k/(d*4)))return false
         figure.position.set(h.x,0,h.z)
         figure.visible=true
         seen=0
       }
+      return false
     }
   }
 }

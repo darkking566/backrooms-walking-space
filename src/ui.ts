@@ -11,6 +11,7 @@ const messages={
     ratioAuto:'自動',
     framesOff:'關',
     lookPlain:'一般',lookTape:'錄影帶',
+    huntOff:'關',huntOn:'開',
     touch:{bag:'背包',crouch:'蹲下',mute:'靜音',restart:'重新開始',perf:'效能'},
     rooms:'無盡的黃色房間。',halls:'無盡的混凝土大廳，燈會突然全滅。',roof:'露天的頂層，四周是虛空。',
     touchCanvas:'目標是找到出口。左側搖桿移動，拖曳畫面環顧。',
@@ -24,6 +25,7 @@ const messages={
     ratioAuto:'Auto',
     framesOff:'Off',
     lookPlain:'Plain',lookTape:'Video tape',
+    huntOff:'Off',huntOn:'On',
     touch:{bag:'Bag',crouch:'Crouch',mute:'Mute',restart:'Restart',perf:'Stats'},
     rooms:'Endless yellow rooms. ',halls:'Endless concrete halls, where all the lamps may go out. ',roof:'The open top storey, with the void all round it. ',
     touchCanvas:'Find the exit. Move with the left stick and drag to look around.',
@@ -35,7 +37,7 @@ const messages={
   }
 }
 
-export type Ending='out'|'fell'|'level1'|'red'|'shock'|'next'|'puddle'|'void'|'level4'
+export type Ending='out'|'fell'|'level1'|'red'|'shock'|'next'|'puddle'|'void'|'level4'|'caught'
 
 export class StartupError extends Error {
   constructor(readonly reason:'webgpu'|'lost',readonly detail='',cause?:unknown){
@@ -58,6 +60,8 @@ export function roomUI(){
     byId('framesOff').textContent=text.framesOff
     byId('lookPlain').textContent=text.lookPlain
     byId('lookTape').textContent=text.lookTape
+    byId('huntOff').textContent=text.huntOff
+    byId('huntOn').textContent=text.huntOn
     byId('btnBag').setAttribute('aria-label',text.touch.bag)
     byId('btnCrouch').setAttribute('aria-label',text.touch.crouch)
     byId('btnMute').setAttribute('aria-label',text.touch.mute)

@@ -11,31 +11,20 @@ const REFRESH_MS = 200
 export function perfMonitor(renderer: WebGPURenderer, initialVisible: boolean, resize: () => void, drawn: () => string) {
   const root = document.getElementById('perf')!
   const toggle = document.getElementById('toggleStats')!
-  const ratio = document.querySelector<HTMLSelectElement>('#pixelRatio')!
-  const ratioKey = 'backrooms.pixelRatio'
-  try { ratio.value = localStorage.getItem(ratioKey) ?? '' } catch { /* Storage may be blocked. */ }
-  if (ratio.selectedIndex < 0) ratio.selectedIndex = 0
-  ratio.onchange = () => {
-    resize()
-    try { localStorage.setItem(ratioKey, ratio.value) } catch { /* Use this page only. */ }
+  // A choice that is still there on the next visit.
+  const kept = (id: string, usual: string, changed = () => {}) => {
+    const select = document.querySelector<HTMLSelectElement>('#' + id)!, key = 'backrooms.' + id
+    try { select.value = localStorage.getItem(key) ?? usual } catch { /* Storage may be blocked. */ }
+    if (select.selectedIndex < 0) select.value = usual
+    select.onchange = () => {
+      changed()
+      try { localStorage.setItem(key, select.value) } catch { /* Use this page only. */ }
+    }
+    return select
   }
-  const extra = document.querySelector<HTMLSelectElement>('#extraFrames')!
-  const extraKey = 'backrooms.extraFrames'
-  try { extra.value = localStorage.getItem(extraKey) ?? '1' } catch { /* Storage may be blocked. */ }
-  if (extra.selectedIndex < 0) extra.value = '1'
-  extra.onchange = () => {
-    try { localStorage.setItem(extraKey, extra.value) } catch { /* Use this page only. */ }
-  }
-  const look = document.querySelector<HTMLSelectElement>('#look')!
-  const lookKey = 'backrooms.look'
-  try { look.value = localStorage.getItem(lookKey) ?? '' } catch { /* Storage may be blocked. */ }
-  if (look.selectedIndex < 0) look.selectedIndex = 0
   const showLook = () => { document.body.classList.toggle('tape', look.value === 'tape') }
+  const ratio = kept('pixelRatio', '', resize), extra = kept('extraFrames', '1'), look = kept('look', '', showLook), hunt = kept('hunt', '')
   showLook()
-  look.onchange = () => {
-    showLook()
-    try { localStorage.setItem(lookKey, look.value) } catch { /* Use this page only. */ }
-  }
   const fpsEl = document.getElementById('perfFps')!
   const modeEl = document.getElementById('perfMode')!
   const frameEl = document.getElementById('perfFrame')!
@@ -162,6 +151,7 @@ export function perfMonitor(renderer: WebGPURenderer, initialVisible: boolean, r
     // How many frames to work out from each one drawn in full. Phones have no switch for it, so there it stays off.
     get extraFrames() { return isMobile ? 0 : Number(extra.value) },
     get tape() { return look.value === 'tape' },
+    get hunted() { return !isMobile && hunt.value === 'on' },
     setVisible(show: boolean) {
       visible = show
       syncVisibility()

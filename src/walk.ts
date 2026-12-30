@@ -52,7 +52,7 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
   let lookPointerId:number|null=null, lookX=0, lookY=0
   let stickPointerId:number|null=null, stickX=0, stickY=0
   let running=false,fetching=false
-  let done=false,leaving=false,time=0,walked=0
+  let hunted=false,done=false,leaving=false,time=0,walked=0
   // The pit being fallen into. With reduced motion the screen just goes dark.
   let pit:ReturnType<typeof pitAt>,falling=0,level=groundAt(start.x,start.z)
   const found=new Set<string>()
@@ -110,6 +110,7 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
   }
   // Both hands and the mouse belong to the bag while it is open.
   let hadLock=false
+  moving.on.step=(x,z)=>audio.tread(x,z)
   bag.on.tap=()=>audio.tap()
   bag.on.rustle=()=>audio.rustle()
   bag.on.toggle=open=>{
@@ -414,7 +415,7 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
     const opacity=chase.update(dt,t,player,yaw,pitch,crouch,motion,steps.cycle,strafe,yaw-aim,level)
     if(chase.firstPerson)camera.position.y-=drop
     doors.update(dt,pos.x,pos.y)
-    moving.update(dt,t,pos.x,pos.y,chase.viewYaw)
+    if(moving.update(dt,t,pos.x,pos.y,chase.viewYaw,hunted&&running&&!done&&!pit))finish('caught')
     camera.updateMatrixWorld()
     bag.update(dt,pos.x,pos.y,!done&&!pit&&!chase.streaming)
     audio.position(pos.x,pos.y,chase.viewYaw)
@@ -427,5 +428,5 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
     }
     return motion
   }
-  return {update,buzz:audio.buzz.bind(audio),heldOut:()=>space.circuit}
+  return {update,set hunted(on:boolean){hunted=on},buzz:audio.buzz.bind(audio),heldOut:()=>space.circuit}
 }

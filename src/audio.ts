@@ -143,6 +143,14 @@ export class Soundscape {
     if(this.ctx?.state!=='running' || this.muted)return
     for(let i=0;i<4;i++)this.impact(1500+900*Math.random(),i*.07+.03*Math.random(),.16+.1*Math.random(),.13,.5)
   }
+  // A footstep of what comes after you.
+  tread(x:number,z:number){
+    if(this.ctx?.state!=='running' || this.muted)return
+    const d=Math.hypot(x-this.at.x,z-this.at.z), {bus,out}=this.place(x,z), v=2.6/(1+d*d*.03)
+    out.connect(this.master!)
+    this.impact(190,0,v,.2,3,bus)
+    this.impact(1400,.03,.2*v,.09,2,bus)
+  }
   // The exit's push bar, then the heavy door.
   door(){
     if(this.ctx?.state!=='running' || this.muted)return

@@ -164,6 +164,7 @@ async function boot() {
         fog.density=clear+.085*thick
         fog.color.copy(lit).multiplyScalar(levels[0]*(1+.9*thick))
       }
+      walk.hunted=perf.hunted
       const speed=walk.update(dt,elapsed)
       if(avatar)avatar.light=T.MathUtils.damp(avatar.light,brightness(probes,avatar.root.position.x,avatar.root.position.z,avatar.root.position.y)*dimming(avatar.root.position.y),6,dt)
       film.tape=perf.tape
